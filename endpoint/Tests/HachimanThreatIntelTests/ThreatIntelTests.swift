@@ -78,10 +78,3 @@ struct URLCheckTests {
     }
 }
 
-@Test func packBuiltByThePublisherLoadsOnDevice() throws {
-    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .deletingLastPathComponent().appending(path: "rules/fixtures/intel/iocs.json")
-    let p = try IOCPack.load(Data(contentsOf: url), nowMicros: UTCTimestamp.parseMicros("2026-11-29T00:00:00Z")!)
-    #expect(p.sets["malicious-domains"]?.entries == ["two.example", "evil.000webhostapp.com"])
-    #expect(p.stale.isEmpty)
-}

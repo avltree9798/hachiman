@@ -390,6 +390,55 @@ paths:
       responses:
         '200': {description: OK}
         default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /content-lists:
+    get:
+      summary: Content lists and malicious-host feed status
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /content-lists/{name}:
+    post:
+      summary: Start a new ad-list version (size, chunk_count, rule_count)
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /content-lists/{id}/chunks/{idx}:
+    put:
+      summary: Upload one base64 chunk of a draft list
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /content-lists/{id}/publish:
+    post:
+      summary: Sign and publish a fully uploaded list
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /device/lists:
+    get:
+      summary: Signed manifests of published lists and malicious-host count
+      x-actor: device
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /device/lists/{id}/chunks/{idx}:
+    get:
+      summary: One chunk of a published list
+      x-actor: device
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /device/threat-hosts:
+    get:
+      summary: Signed, device-bound page of malicious hosts (?after=host)
+      x-actor: device
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
   /device/unenrol:
     post:
       summary: Local unenrolment: revoke this device's credential (audited)

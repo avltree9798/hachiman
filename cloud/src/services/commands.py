@@ -121,6 +121,12 @@ class CommandService:
         assert payload.get("type") == "hachiman.config"
         return json.loads(self._sign(payload))
 
+    def sign_list(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Content lists for devices (ad rules, malicious hosts). Distinct payload types,
+        so a list can never be accepted as a command or a policy."""
+        assert payload.get("type") in ("hachiman.list", "hachiman.threat_page")
+        return json.loads(self._sign(payload))
+
     def _sign(self, payload: dict[str, Any]) -> str:
         raw = canonical(payload)
         return json.dumps({

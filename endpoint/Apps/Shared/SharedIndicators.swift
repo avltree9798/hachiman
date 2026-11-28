@@ -12,6 +12,8 @@ enum SharedIndicators {
     static var container: URL? { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) }
     static var packURL: URL? { container?.appending(path: "iocs.json") }
     static var blockerURL: URL? { container?.appending(path: "safari-rules.json") }
+    /// Ad-blocking rules downloaded from the console (verified and WebKit-compiled by the app first).
+    static var adBlockURL: URL? { container?.appending(path: "adblock-rules.json") }
 
     static func loadPack() -> IOCPack? {
         let now = UTCTimestamp.micros(Date())

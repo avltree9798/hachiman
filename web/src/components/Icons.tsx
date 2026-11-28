@@ -16,6 +16,7 @@ export const IconIncidents = () => <Icon><circle cx="6" cy="6" r="2.5" /><circle
 export const IconPolicies = () => <Icon><path d="M10 2.5 4 5v4.5c0 3.6 2.5 6.6 6 8 3.5-1.4 6-4.4 6-8V5Z" /><path d="m7.5 10 1.8 1.8L13 8" /></Icon>;
 export const IconAudit = () => <Icon><path d="M6 3h6l3 3v11H6Z" /><path d="M12 3v3h3M8.5 10h4M8.5 13h4" /></Icon>;
 export const IconGroups = () => <Icon><rect x="2.5" y="4" width="7" height="5" rx="1" /><rect x="10.5" y="11" width="7" height="5" rx="1" /><path d="M6 9v4.5h4.5" /></Icon>;
+export const IconLists = () => <Icon><path d="M7 5.5h9M7 10h9M7 14.5h9" /><path d="M4 5.5h.01M4 10h.01M4 14.5h.01" /></Icon>;
 export const IconHunt = () => <Icon><circle cx="9" cy="9" r="5.5" /><path d="m13 13 4 4" /></Icon>;
 export const IconCheck = () => <Icon><path d="m4.5 10.5 3.5 3.5 7.5-8" /></Icon>;
 export const IconWarn = () => <Icon><path d="M10 3 2.8 15.5a1 1 0 0 0 .9 1.5h12.6a1 1 0 0 0 .9-1.5Z" /><path d="M10 8v3.5M10 14h.01" /></Icon>;

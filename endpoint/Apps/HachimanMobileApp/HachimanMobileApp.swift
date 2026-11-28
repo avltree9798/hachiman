@@ -73,20 +73,17 @@ final class ProtectionModel: NSObject, CLLocationManagerDelegate {
         pack = SharedIndicators.loadPack()
         await installProtectionData()
         await scan()
-        await refreshThreatData()
     }
 
-    let threatData = ThreatDataUpdater()
-    var threatDataStatus: String?
+    /// After the fleet sync stored a new verified malicious-domain list.
+    func reloadThreatData() async {
+        pack = SharedIndicators.loadPack()
+        await installProtectionData()
+    }
 
-    /// Fetches the signed threat data (at most every few hours) and, once verified, switches protection to it.
-    func refreshThreatData(force: Bool = false) async {
-        let outcome = await threatData.update(force: force)
-        threatDataStatus = outcome.message
-        if case .updated = outcome {
-            pack = SharedIndicators.loadPack()
-            await installProtectionData()
-        }
+    /// After the fleet sync stored a new verified ad list.
+    func reloadAdBlocking() async {
+        try? await SFContentBlockerManager.reloadContentBlocker(withIdentifier: Self.adBlockingExtensionID)
     }
 
     /// Writes verified indicator data where the extensions can read it, rebuilds the Safari rules, and reloads them.
@@ -130,7 +127,6 @@ final class ProtectionModel: NSObject, CLLocationManagerDelegate {
     func backgroundScan() async {
         wifiAllowed = [.authorizedWhenInUse, .authorizedAlways].contains(location.authorizationStatus)
         if pack == nil { pack = SharedIndicators.loadPack() }
-        await refreshThreatData()
         await scan()
     }
 
@@ -144,7 +140,7 @@ final class ProtectionModel: NSObject, CLLocationManagerDelegate {
 
     var indicatorSummary: String {
         guard let pack, let set = pack.sets[SharedIndicators.setID], !set.provenance.hasPrefix("PLACEHOLDER") else {
-            return "No threat data yet, so web and SMS protection can't block anything. \(threatDataStatus ?? "")"
+            return "No threat data yet, so web and SMS protection can't block anything. Connect to your console (Fleet tab) to download it."
         }
         let n = set.entries.count
         let base = "\(n.formatted()) malicious domain\(n == 1 ? "" : "s") (\(set.provenance))"
@@ -156,6 +152,7 @@ final class ProtectionModel: NSObject, CLLocationManagerDelegate {
 
 struct ProtectionView: View {
     @Environment(ProtectionModel.self) var model
+    @Environment(FleetModel.self) var fleet
     var body: some View {
         NavigationStack {
             List {
@@ -169,7 +166,7 @@ struct ProtectionView: View {
                                   help: "Blocks known phishing and malicious sites in Safari. Turn on in Settings › Apps › Safari › Extensions › Hachiman Web Protection.")
                     ProtectionRow(title: "Ad blocking", symbol: "rectangle.slash",
                                   state: model.adBlockingOn.map { $0 ? .on : .off } ?? .unknown,
-                                  help: "Hides ads and blocks ad and tracker domains in Safari. Separate from web protection. Turn on in Settings › Apps › Safari › Extensions › Hachiman Ad Blocking. Ads inside YouTube videos can't be blocked by Safari content blockers.")
+                                  help: "Hides ads and blocks ad and tracker domains in Safari. Separate from web protection. Turn on in Settings › Apps › Safari › Extensions › Hachiman Ad Blocking. The list comes from your console (Fleet tab). Ads inside YouTube videos can't be blocked by Safari content blockers.")
                     ProtectionRow(title: "SMS link filtering", symbol: "message", state: .setup,
                                   help: "Texts from unknown senders that link to known malicious sites go to Junk. Turn on in Settings › Apps › Messages › Unknown & Spam › SMS Filtering › Hachiman. iOS doesn't let apps read this setting.")
                     ProtectionRow(title: "Network attack checks", symbol: "network.badge.shield.half.filled", state: .on,
@@ -178,12 +175,10 @@ struct ProtectionView: View {
                                   help: "Flags open, unencrypted Wi-Fi. iOS requires location permission to read Wi-Fi details; Hachiman doesn't use or store your location.")
                     if !model.wifiAllowed { Button("Allow Wi-Fi checks") { model.requestWiFiChecks() } }
                 }
-                Section("Threat data") {
+                Section("Lists") {
                     Text(model.indicatorSummary).font(.callout)
-                    if let s = model.threatDataStatus { Text(s).font(.footnote).foregroundStyle(.secondary) }
-                    if model.threatData.trust != nil {
-                        Button("Check for updates") { Task { await model.refreshThreatData(force: true) } }
-                    }
+                    if let s = fleet.content.threatStatus { Text(s).font(.footnote).foregroundStyle(.secondary) }
+                    if let s = fleet.content.adStatus { Text(s).font(.footnote).foregroundStyle(.secondary) }
                 }
             }
             .navigationTitle("Hachiman")

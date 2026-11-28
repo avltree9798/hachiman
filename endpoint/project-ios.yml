@@ -23,13 +23,11 @@ targets:
       - Apps/Shared
       - path: Apps/Config/bundled-iocs.json
         buildPhase: resources
-      - path: Apps/Config/intel-trust.json
-        buildPhase: resources
     dependencies:
       - package: HachimanEndpoint
         product: HachimanDomain
       - package: HachimanEndpoint
-        product: HachimanPolicy
+        product: HachimanActions
       - package: HachimanEndpoint
         product: HachimanThreatIntel
       - package: HachimanEndpoint
@@ -96,8 +94,6 @@ targets:
     platform: iOS
     sources:
       - Apps/HachimanAdBlocking
-      - path: Apps/Config/adblock-rules.json
-        buildPhase: resources
     info:
       path: Apps/Config/HachimanAdBlocking-Info.plist
       properties:
@@ -108,6 +104,10 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: uk.co.avltree9798.hachiman.companion.adblock
+    entitlements:
+      path: Apps/Config/HachimanAdBlocking.entitlements
+      properties:
+        com.apple.security.application-groups: [group.uk.co.avltree9798.hachiman]
   HachimanSMSProtection:
     type: app-extension
     platform: iOS

@@ -124,6 +124,47 @@ out["shell"] = {
         {"name": "command_as_input", "envelope": ok, "expect": "malformed"},
     ],
 }
+# Content lists (ad rules, malicious hosts): the shapes ContentListService signs.
+import hashlib  # noqa: E402
+
+LIST_ID = "6f1c102b-0000-4000-8000-0000000000aa"
+PARTS = [b'[{"action":{"type":"block"},', b'"trigger":{"url-filter":"ads\\\\.example"}}]']
+
+
+def list_manifest(version=2, name="adblock", deployment=DEPLOYMENT, typ="hachiman.list", parts=PARTS):
+    return svc.sign_list({"v": 1, "type": typ, "deployment_id": deployment, "id": LIST_ID, "name": name, "version": version,
+                          "size": sum(map(len, parts)), "rule_count": 1, "issued_at": "2026-11-28T12:00:00.000000Z",
+                          "chunks": [{"sha256": hashlib.sha256(x).hexdigest(), "size": len(x)} for x in parts]})
+
+
+def threat_page(after="", hosts=("a.example", "b.example"), nxt=None, device=DEVICE, not_after="2026-11-28T13:00:00.000000Z"):
+    return svc.sign_list({"v": 1, "type": "hachiman.threat_page", "deployment_id": DEPLOYMENT, "device_id": device, "after": after,
+                          "hosts": list(hosts), "next": nxt, "issued_at": "2026-11-28T12:00:00.000000Z", "not_after": not_after})
+
+
+forged = list_manifest()
+forged["payload"] = base64.b64encode(base64.b64decode(forged["payload"]).replace(b'"version":2', b'"version":9')).decode()
+out["lists"] = {
+    "now": "2026-11-28T12:10:00.000000Z",
+    "parts": [base64.b64encode(x).decode() for x in PARTS],
+    "manifests": [
+        {"name": "valid", "envelope": list_manifest(), "installed": 1, "expect": "ok"},
+        {"name": "same_version_replayed", "envelope": list_manifest(), "installed": 2, "expect": "replayed"},
+        {"name": "other_list", "envelope": list_manifest(name="other"), "installed": None, "expect": "malformed"},
+        {"name": "other_deployment", "envelope": list_manifest(deployment="deployment-other"), "installed": None, "expect": "wrong_deployment"},
+        {"name": "tampered", "envelope": forged, "installed": None, "expect": "bad_signature"},
+        {"name": "command_as_list", "envelope": ok, "installed": None, "expect": "malformed"},
+    ],
+    "pages": [
+        {"name": "first", "envelope": threat_page(nxt="b.example"), "after": "", "expect": "ok"},
+        {"name": "last", "envelope": threat_page(after="b.example", hosts=("c.example",)), "after": "b.example", "expect": "ok"},
+        {"name": "out_of_order", "envelope": threat_page(after="b.example", hosts=("c.example",)), "after": "", "expect": "replayed"},
+        {"name": "other_device", "envelope": threat_page(device=OTHER), "after": "", "expect": "wrong_device"},
+        {"name": "expired", "envelope": threat_page(not_after="2026-11-28T12:05:00.000000Z"), "after": "", "expect": "expired"},
+        {"name": "list_as_page", "envelope": list_manifest(), "after": "", "expect": "malformed"},
+    ],
+}
+
 path = ROOT / "rules" / "fixtures" / "actions" / "commands.json"
 path.write_text(json.dumps(out, indent=2, sort_keys=True) + "\n")
 print(f"wrote {path} ({len(out['cases'])} cases)")

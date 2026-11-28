@@ -19,11 +19,19 @@ final class FleetModel {
     var lastSync: Date?
     var integrity: String?
     private var gate = ReportGate()
+    let content = ContentSync()
 
-    /// Reports a completed scan exactly once (foreground and background both call this).
+    /// Reports a completed scan exactly once (foreground and background both call this),
+    /// then fetches any newer ad or malicious-domain list the console has published.
     func reportScan(_ model: ProtectionModel) async {
         guard gate.shouldReport(scanAt: model.lastScan) else { return }
         await report(model.summary, safariOn: model.safariProtectionOn, wifiCheck: model.wifiAllowed)
+        await syncLists(model)
+    }
+
+    func syncLists(_ model: ProtectionModel) async {
+        guard enrolled, let stored = try? store.load(), let api = try? client() else { return }
+        await content.run(api: api, credential: stored.credential, deviceID: stored.deviceID, protection: model)
     }
     var busy = false
 
@@ -88,6 +96,7 @@ final class FleetModel {
     func disconnect() {
         try? store.remove()
         AppAttestor.forgetKey()
+        content.forget()
         deviceID = nil
         status = "Disconnected. Local protection keeps working."
     }
@@ -110,7 +119,10 @@ struct FleetView: View {
                         if let i = fleet.integrity { LabeledContent("App integrity", value: i) }
                         if let st = fleet.status { Text(st).font(.callout) }
                         Button("Report now") {
-                            Task { await fleet.report(protection.summary, safariOn: protection.safariProtectionOn, wifiCheck: protection.wifiAllowed) }
+                            Task {
+                                await fleet.report(protection.summary, safariOn: protection.safariProtectionOn, wifiCheck: protection.wifiAllowed)
+                                await fleet.syncLists(protection)
+                            }
                         }
                         .disabled(fleet.busy)
                     } footer: {
@@ -126,7 +138,10 @@ struct FleetView: View {
                             Task {
                                 await fleet.enrol(token: token)
                                 token = ""
-                                if fleet.enrolled { await fleet.report(protection.summary, safariOn: protection.safariProtectionOn, wifiCheck: protection.wifiAllowed) }
+                                if fleet.enrolled {
+                                    await fleet.report(protection.summary, safariOn: protection.safariProtectionOn, wifiCheck: protection.wifiAllowed)
+                                    await fleet.syncLists(protection)
+                                }
                             }
                         } label: { if fleet.busy { ProgressView() } else { Text("Connect") } }
                         .disabled(fleet.busy || token.isEmpty || fleet.consoleURL.isEmpty)

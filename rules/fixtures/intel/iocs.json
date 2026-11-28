@@ -1,1 +1,0 @@
-{"format":"hachiman.iocpack.v1","sets":{"malicious-domains":{"confidence":"medium","entries":["two.example","evil.000webhostapp.com"],"expires_at":"2026-12-12T12:00:00Z","licence":"CC0-1.0","provenance":"abuse.ch fixture, 2026-11-28","revoked":[],"type":"domain"}}}

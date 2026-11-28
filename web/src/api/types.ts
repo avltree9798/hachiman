@@ -70,3 +70,12 @@ export interface Incident {
 export interface Me { id: string; role: "admin" | "analyst" | "viewer"; email: string | null; deployment_id: string; profile: string }
 export interface AuditEntry { id: string; actor_type: string; actor_id: string; action: string; target_id: string | null; outcome: string; request_id: string; detail: string | null; created_at: string }
 export interface PolicyRow { epoch: number; version: number; digest: string; predecessor_digest: string | null; state: string; created_at: string }
+
+export interface ContentListVersion {
+  id: string; name: string; version: number; status: "draft" | "published" | "superseded";
+  size: number; chunk_count: number; rule_count: number; created_by: string; created_at: string; published_at: string | null;
+}
+export interface ContentListsOverview {
+  lists: ContentListVersion[];
+  threat: { host_count: number; configured: boolean; last_run_at: string | null; last_success_at: string | null; last_error: string | null };
+}

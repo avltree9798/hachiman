@@ -21,6 +21,7 @@ from services.admin import AdminService
 from services.alerts import AlertService
 from services.attest import AttestService
 from services.commands import CommandService
+from services.content_lists import ContentListService
 from services.devices import DeviceService
 from services.group_policies import GroupPolicyService
 from services.groups import GroupService
@@ -53,6 +54,7 @@ class Config:
     app_attest_app_id: str | None = None  # TeamID.BundleID of the iOS app; unset disables App Attest
     app_attest_allow_development: bool = False  # accept development-signed builds (appattestdevelop)
     app_attest_root_pem: str | None = None  # tests only; production uses Apple's pinned root
+    abusech_auth_key: str | None = None  # Worker secret; enables the malicious-host feed
 
     @property
     def max_batch(self) -> int:
@@ -596,3 +598,46 @@ async def device_self_unenrol(app: App, ctx: Ctx) -> Response:
     await app.devices(ctx).revoke_device(device["id"], actor_id=device["id"], request_id=ctx.request_id, actor_type="device",
                                          action="device.self_unenrol")
     return ok(ctx, {"id": device["id"], "status": "revoked"})
+
+
+# ------------------------------------------------------------------ content lists (ad rules, malicious hosts)
+
+IDX = "(?P<idx>[0-9]{1,3})"
+
+
+@route("GET", "/content-lists", "human", ADMIN)
+async def content_lists(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await ContentListService(ctx.db, app.clock, None).overview(feed_configured=bool(app.config.abusech_auth_key)))
+
+
+@route("POST", "/content-lists/(?P<name>[a-z]{1,32})", "human", ADMIN)
+async def create_content_list(app: App, ctx: Ctx) -> Response:
+    svc = ContentListService(ctx.db, app.clock, app.commands(ctx))  # 503 without the signing key: nothing could be published
+    return ok(ctx, await svc.create(ctx.match["name"], ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id), 201)
+
+
+@route("PUT", "/content-lists/" + UUID + "/chunks/" + IDX, "human", ADMIN, max_body=LARGE_BODY_BYTES)
+async def put_content_chunk(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await ContentListService(ctx.db, app.clock, None).put_chunk(ctx.match["id"], int(ctx.match["idx"]), ctx.body()))
+
+
+@route("POST", "/content-lists/" + UUID + "/publish", "human", ADMIN)
+async def publish_content_list(app: App, ctx: Ctx) -> Response:
+    svc = ContentListService(ctx.db, app.clock, app.commands(ctx))
+    return ok(ctx, await svc.publish(ctx.match["id"], actor_id=member_id(ctx), request_id=ctx.request_id))
+
+
+@route("GET", "/device/lists", "device")
+async def device_lists(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await ContentListService(ctx.db, app.clock, None).device_index())
+
+
+@route("GET", "/device/lists/" + UUID + "/chunks/" + IDX, "device")
+async def device_list_chunk(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await ContentListService(ctx.db, app.clock, None).device_chunk(ctx.match["id"], int(ctx.match["idx"])))
+
+
+@route("GET", "/device/threat-hosts", "device")
+async def device_threat_hosts(app: App, ctx: Ctx) -> Response:
+    svc = ContentListService(ctx.db, app.clock, app.commands(ctx))
+    return ok(ctx, await svc.threat_page(ctx.actor["device"]["id"], ctx.params.get("after")))

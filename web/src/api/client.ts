@@ -1,4 +1,4 @@
-import type { HuntDetail, HuntRow, HuntType, ShellSessionInfo, GroupPolicy, PolicySettings, RuleInfo, ActionName, ActionRecord, Group, AlertDetailData, AlertStatus, AlertSummary, AuditEntry, Device, DeviceDetailData, Incident, Me, Overview, Page, PolicyRow } from "./types";
+import type { HuntDetail, HuntRow, HuntType, ShellSessionInfo, GroupPolicy, PolicySettings, RuleInfo, ActionName, ActionRecord, Group, AlertDetailData, AlertStatus, AlertSummary, AuditEntry, Device, DeviceDetailData, Incident, Me, Overview, Page, PolicyRow, ContentListsOverview } from "./types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -106,6 +106,16 @@ export class ApiClient {
   hunt(huntId: string) { return Promise.resolve().then(() => this.request<HuntDetail>("GET", `/hunts/${id(huntId)}`)); }
   startHunt(body: { type: HuntType; value: string; group_id?: string }) {
     return this.request<HuntRow & { skipped_unsupported: number; skipped_over_limit: number }>("POST", "/hunts", body);
+  }
+  contentLists() { return this.request<ContentListsOverview>("GET", "/content-lists"); }
+  createContentList(body: { size: number; chunk_count: number; rule_count: number }) {
+    return this.request<{ id: string; version: number; chunk_bytes: number }>("POST", "/content-lists/adblock", body);
+  }
+  putContentChunk(listId: string, idx: number, data: string) {
+    return Promise.resolve().then(() => this.request<{ idx: number; sha256: string }>("PUT", `/content-lists/${id(listId)}/chunks/${Math.trunc(idx)}`, { data }));
+  }
+  publishContentList(listId: string) {
+    return Promise.resolve().then(() => this.request<{ id: string; version: number; published_at: string }>("POST", `/content-lists/${id(listId)}/publish`, {}));
   }
   audit(cursor?: string) { return this.request<Page<AuditEntry>>("GET", `/audit${query({ cursor })}`); }
 }

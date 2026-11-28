@@ -24,12 +24,21 @@ from auth.jwt import JwksCache, JwtVerifier
 from common import Clock
 from correlation.fleet import FleetCorrelator, load_fleet_rules
 from db import Database, run_migrations
+from services.content_lists import ThreatFeed
 from services.overview import OverviewService
 from services.retention import RetentionService
 from services.tamper import SilentAgentSweep
 
 _JWKS: JwksCache | None = None  # per-isolate public-key cache only (no request identity)
 _MIGRATED = False  # per-isolate flag: pending Pyloquent migrations applied
+
+
+async def _post_json(url: str, headers: dict[str, str]) -> Any:
+    resp = await fetch(url, method="POST", headers=headers)
+    status = getattr(resp, "status", 200)
+    if status != 200:
+        raise RuntimeError(f"HTTP {status}")
+    return json.loads(await resp.text())
 
 
 async def _fetch_json(url: str) -> Any:
@@ -62,6 +71,7 @@ def _config(env: Any) -> Config:
         app_attest_app_id=get("APP_ATTEST_APP_ID"),
         app_attest_allow_development=(get("APP_ATTEST_ALLOW_DEVELOPMENT", "false") or "").lower() == "true",
         action_signing_seed=_seed(get("ACTION_SIGNING_KEY")),
+        abusech_auth_key=(get("ABUSECH_AUTH_KEY") or "").strip() or None,
     )
 
 
@@ -151,6 +161,7 @@ class Default(WorkerEntrypoint):  # type: ignore[misc]
             ("correlation", lambda db: FleetCorrelator(db, clock, load_fleet_rules()).run(max_alerts=200)),
             ("retention", lambda db: RetentionService(db, clock).run(batch=90)),
             ("silent_agents", lambda db: SilentAgentSweep(db, clock).run()),
+            ("threat_feed", lambda db: ThreatFeed(db, clock, auth_key=_config(env).abusech_auth_key, fetch_json=_post_json).run()),
         ]
         for name, job in jobs:
             try:

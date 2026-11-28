@@ -4,7 +4,7 @@
 // uBlock "+js(...)" scriptlet, an unsupported regex) would otherwise disable it all.
 //
 //   swiftc -O scripts/tools/AdblockClean.swift -o /tmp/adblock-clean
-//   /tmp/adblock-clean rules/adblock/source.json endpoint/Apps/Config/adblock-rules.json
+//   /tmp/adblock-clean rules/adblock/source.json rules/adblock/cleaned.json
 import Foundation
 import WebKit
 
