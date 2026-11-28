@@ -26,6 +26,7 @@ from correlation.fleet import FleetCorrelator, load_fleet_rules
 from db import Database, run_migrations
 from services.overview import OverviewService
 from services.retention import RetentionService
+from services.tamper import SilentAgentSweep
 
 _JWKS: JwksCache | None = None  # per-isolate public-key cache only (no request identity)
 _MIGRATED = False  # per-isolate flag: pending Pyloquent migrations applied
@@ -149,6 +150,7 @@ class Default(WorkerEntrypoint):  # type: ignore[misc]
             ("rollup", lambda db: OverviewService(db, clock).rollup_closed_days(max_days=3)),
             ("correlation", lambda db: FleetCorrelator(db, clock, load_fleet_rules()).run(max_alerts=200)),
             ("retention", lambda db: RetentionService(db, clock).run(batch=90)),
+            ("silent_agents", lambda db: SilentAgentSweep(db, clock).run()),
         ]
         for name, job in jobs:
             try:

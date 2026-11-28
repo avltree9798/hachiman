@@ -209,7 +209,7 @@ public actor DetectionPipeline {
         if let s = event.resolve("process.sha256")?.stringValue, iocs.containsDigest(s) { ids.append("sha256:\(s)") }
         if !ids.isEmpty { return ids }
         for f in ["target.path", "persistence.executable_path", "persistence.url", "security.xprotect.malware_identifier",
-                  "security.tcc.service", "network.remote_host", "network.remote_address", "url.hostname", "process.executable_path", "kind"] {
+                  "security.tcc.service", "tamper.reason", "network.remote_host", "network.remote_address", "url.hostname", "process.executable_path", "kind"] {
             if let v = event.resolve(f)?.stringValue { return ["\(f):\(v)"] }
         }
         return ["rule:\(rule.id)"]

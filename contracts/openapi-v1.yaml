@@ -390,3 +390,10 @@ paths:
       responses:
         '200': {description: OK}
         default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /device/unenrol:
+    post:
+      summary: Local unenrolment: revoke this device's credential (audited)
+      x-actor: device
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}

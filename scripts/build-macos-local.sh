@@ -18,6 +18,9 @@ mkdir -p "$EP/Config/Embedded/Local"
 for n in daemon cli responder; do
   /usr/bin/plutil -replace HachimanTeamID -string "$TEAM" -o "$EP/Config/Embedded/Local/$n-Info.plist" "$EP/Config/Embedded/$n-Info.plist"
 done
+# The daemon checks the installed rule bundle against this hash (tamper protection).
+RULES_SHA="$(/usr/bin/shasum -a 256 "$ROOT/rules/dist/endpoint-rules.json" | cut -d' ' -f1)"
+/usr/bin/plutil -insert HachimanRulesSHA256 -string "$RULES_SHA" "$EP/Config/Embedded/Local/daemon-Info.plist"
 
 (cd "$EP" && swift build -c release --product hachimand && swift build -c release --product hachimanctl \
   && swift build -c release --product hachiman-responder)

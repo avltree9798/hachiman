@@ -1,0 +1,19 @@
+schema_version: 1
+id: TAMPER-001
+version: 1
+platform: macos
+scope: endpoint
+title: Hachiman agent integrity check failed
+description: A Hachiman binary no longer matches its pinned code signature, or the rule bundle doesn't match the version that was installed. Someone may be tampering with the agent.
+severity: high
+severity_rationale: Tampering with the security agent is a common step before further compromise; legitimate causes are rare.
+confidence: high
+false_positives:
+  - A partial or interrupted Hachiman upgrade
+required_capabilities: [health]
+match:
+  field: kind
+  op: eq
+  value: agent.tamper
+dedup_window_seconds: 86400
+action: alert

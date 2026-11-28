@@ -139,3 +139,20 @@ struct FleetLinkTests {
         #expect(await link.status().enrolled == false)
     }
 }
+
+@Suite("Graceful unenrol")
+struct GracefulUnenrolTests {
+    @Test func tellsTheConsoleThenForgetsTheCredentialEvenIfOffline() async throws {
+        for online in [true, false] {
+            let t = ScriptedTransport()
+            let link = try makeLink(t)
+            try await link.configure(baseURL: "https://hachiman.example.com")
+            t.responses = [(201, #"{"device_id":"\#(deviceUUID)","credential":"\#(goodCredential)"}"#)]
+            try await link.enrol(token: "hme_" + String(repeating: "a", count: 43))
+            if online { t.responses = [(200, "{}")] }
+            try await link.unenrol()
+            #expect(t.requests.last?.url.path == "/api/v1/device/unenrol")
+            #expect(await link.status().enrolled == false)
+        }
+    }
+}

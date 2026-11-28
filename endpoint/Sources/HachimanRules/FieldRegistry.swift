@@ -24,7 +24,7 @@ public enum FieldRegistry {
         "posture.os_version": .string, "posture.advisory_status": .string, "posture.jailbreak_signal_count": .int,
         "health.reason": .string, "health.status": .string,
         "network.verdict": .string, "network.remote_host": .string, "network.remote_address": .string, "network.remote_port": .int,
-        "network.protocol": .string, "network.app": .string,
+        "network.protocol": .string, "network.app": .string, "tamper.reason": .string,
     ]
 
     public static let digestLengths: [String: Int] = ["process.sha256": 64, "process.cdhash": 40]

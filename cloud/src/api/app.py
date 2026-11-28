@@ -583,3 +583,16 @@ async def list_hunts(app: App, ctx: Ctx) -> Response:
 @route("GET", "/hunts/" + UUID, "human")
 async def get_hunt(app: App, ctx: Ctx) -> Response:
     return ok(ctx, await hunts(app, ctx).get(ctx.match["id"]))
+
+
+@route("POST", "/device/unenrol", "device")
+async def device_self_unenrol(app: App, ctx: Ctx) -> Response:
+    """A local admin unenrolled this Mac: revoke its credential and record it, so the
+    console shows a deliberate unenrolment rather than an agent that just went quiet."""
+    body = ctx.body()
+    if not isinstance(body, dict) or set(body) - {"reason"}:
+        raise ApiError(422, "schema_error", "body may contain reason")
+    device = ctx.actor["device"]
+    await app.devices(ctx).revoke_device(device["id"], actor_id=device["id"], request_id=ctx.request_id, actor_type="device",
+                                         action="device.self_unenrol")
+    return ok(ctx, {"id": device["id"], "status": "revoked"})

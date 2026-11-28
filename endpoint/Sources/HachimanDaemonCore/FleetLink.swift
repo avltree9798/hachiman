@@ -107,7 +107,12 @@ public actor FleetLink {
         try store.setSetting("fleet.paused", nil)
     }
 
-    public func unenrol() throws {
+    public func unenrol() async throws {
+        // Best effort: tell the console this is a deliberate local unenrolment (it revokes the
+        // credential and records it), so it isn't mistaken for an agent that went silent.
+        if let (client, cred) = try? authorised() {
+            _ = try? await client.post("/api/v1/device/unenrol", body: ["reason": "local_admin"], credential: cred)
+        }
         try credentials.remove()
         try store.setSetting("fleet.paused", nil)
         try store.setSetting(Self.pinKey, nil)

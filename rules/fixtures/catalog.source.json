@@ -768,6 +768,57 @@
       "expected": [
         "unknown"
       ]
+    },
+    {
+      "rule": "TAMPER-001",
+      "capabilities": [
+        "health"
+      ],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "p1",
+            "kind": "agent.tamper",
+            "tamper": {
+              "reason": "rules_modified"
+            }
+          }
+        },
+        {
+          "event": {
+            "event_id": "n1",
+            "kind": "health.status"
+          }
+        },
+        {
+          "event": {
+            "event_id": "u1"
+          }
+        }
+      ],
+      "expected": [
+        "match",
+        "no_match",
+        "unknown"
+      ]
+    },
+    {
+      "rule": "TAMPER-001",
+      "capabilities": [],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "p1",
+            "kind": "agent.tamper",
+            "tamper": {
+              "reason": "rules_modified"
+            }
+          }
+        }
+      ],
+      "expected": [
+        "unknown"
+      ]
     }
   ]
 }

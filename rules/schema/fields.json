@@ -61,6 +61,7 @@
     "network.remote_address": "string",
     "network.remote_port": "int",
     "network.protocol": "string",
-    "network.app": "string"
+    "network.app": "string",
+    "tamper.reason": "string"
   }
 }

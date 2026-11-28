@@ -165,7 +165,8 @@ class DeviceService:
             )
         return {"credential": new, "credential_expires_at": fmt(now + CREDENTIAL_TTL), "previous_valid_until": overlap_until}
 
-    async def revoke_device(self, device_id: str, *, actor_id: str, request_id: str) -> None:
+    async def revoke_device(self, device_id: str, *, actor_id: str, request_id: str, actor_type: str = "human",
+                            action: str = "device.revoke") -> None:
         device = await self.db.table("devices").where("id", device_id).first()
         if device is None:
             raise not_found()
@@ -176,7 +177,7 @@ class DeviceService:
                 {"revoked_at": now}
             )
             await audit.record(
-                self.db, actor_type="human", actor_id=actor_id, action="device.revoke", target_id=device_id,
+                self.db, actor_type=actor_type, actor_id=actor_id, action=action, target_id=device_id,
                 outcome="success", request_id=request_id, created_at=now,
             )
 

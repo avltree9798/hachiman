@@ -100,6 +100,23 @@ let postureTask = Task.detached {
         try? await Task.sleep(for: .seconds(6 * 3600))
     }
 }
+// Tamper protection: our own signatures and the installed rule bundle, every 10 minutes.
+let tamper = TamperMonitor(pipeline: pipeline, check: {
+    let team = (Bundle.main.object(forInfoDictionaryKey: "HachimanTeamID") as? String) ?? ""
+    let req = { (id: String) in (try? PeerRequirement(teamID: team, identifier: id))?.requirementString ?? "anchor apple and !anchor apple" }
+    var failures = SelfIntegrity.selfValid(requirement: req(HachimanIdentity.daemon)) ? [] : ["signature_invalid:hachimand"]
+    failures += SelfIntegrity.check(
+        binaries: [("/Library/Application Support/Hachiman/bin/hachiman-responder", req(HachimanIdentity.responder))],
+        rulesPath: config.ruleBundlePath,
+        expectedRulesSHA256: Bundle.main.object(forInfoDictionaryKey: "HachimanRulesSHA256") as? String)
+    return failures
+})
+let tamperTask = Task.detached {
+    while !Task.isCancelled {
+        await tamper.poll(nowMicros: UTCTimestamp.micros(Date()))
+        try? await Task.sleep(for: .seconds(600))
+    }
+}
 let fleetSync = FleetSync(link: fleet, health: health, store: store, executor: executor, policy: policy,
                           posture: { await postureCache.report })
 

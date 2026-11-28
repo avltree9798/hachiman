@@ -28,7 +28,7 @@ func makePipeline(selfProcesses: Set<ProcessKey> = []) throws -> (DetectionPipel
     let bundle = try RuleBundle.decode(Data(contentsOf: repo.appending(path: "rules/dist/endpoint-rules.json")))
     let iocs = IOCLookup(sets: ["exec-cdhash": [badCDHash], "exec-sha256": [badSHA]])
     let caps: Set<String> = ["process.exec", "process.fork", "process.exit", "process.ancestry", "persistence.btm", "security.xprotect",
-                             "security.gatekeeper", "security.tcc", "file.create", "file.write", "file.rename", "file.unlink", "process.hash_enrichment", "network.flow"]
+                             "security.gatekeeper", "security.tcc", "file.create", "file.write", "file.rename", "file.unlink", "process.hash_enrichment", "network.flow", "health"]
     let p = DetectionPipeline(store: store, rules: bundle.rules, deviceID: "dev-1", iocs: iocs, capabilities: caps,
                               agents: AgentIdentities([]), selfProcesses: selfProcesses, platform: .macos)
     return (p, store)
