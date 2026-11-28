@@ -73,17 +73,29 @@ final class ProtectionModel: NSObject, CLLocationManagerDelegate {
         pack = SharedIndicators.loadPack()
         await installProtectionData()
         await scan()
+        await refreshThreatData()
+    }
+
+    let threatData = ThreatDataUpdater()
+    var threatDataStatus: String?
+
+    /// Fetches the signed threat data (at most every few hours) and, once verified, switches protection to it.
+    func refreshThreatData(force: Bool = false) async {
+        let outcome = await threatData.update(force: force)
+        threatDataStatus = outcome.message
+        if case .updated = outcome {
+            pack = SharedIndicators.loadPack()
+            await installProtectionData()
+        }
     }
 
     /// Writes verified indicator data where the extensions can read it, rebuilds the Safari rules, and reloads them.
     func installProtectionData() async {
-        guard let pack, let dir = SharedIndicators.container else { return }
+        // The extensions read the verified pack the updater stored (or the bundled one) through SharedIndicators.
+        guard let pack else { return }
         let domains = Array(pack.sets[SharedIndicators.setID]?.entries ?? [])
         if let rules = try? ContentBlockerRules.build(domains: domains), let url = SharedIndicators.blockerURL {
             try? rules.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        }
-        if let bundled = Bundle.main.url(forResource: "bundled-iocs", withExtension: "json"), let data = try? Data(contentsOf: bundled) {
-            try? data.write(to: dir.appending(path: "iocs.json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }
         try? await SFContentBlockerManager.reloadContentBlocker(withIdentifier: Self.safariExtensionID)
         try? await SFContentBlockerManager.reloadContentBlocker(withIdentifier: Self.adBlockingExtensionID)  // picks up a new list after an app update
@@ -118,6 +130,7 @@ final class ProtectionModel: NSObject, CLLocationManagerDelegate {
     func backgroundScan() async {
         wifiAllowed = [.authorizedWhenInUse, .authorizedAlways].contains(location.authorizationStatus)
         if pack == nil { pack = SharedIndicators.loadPack() }
+        await refreshThreatData()
         await scan()
     }
 
@@ -130,9 +143,12 @@ final class ProtectionModel: NSObject, CLLocationManagerDelegate {
     }
 
     var indicatorSummary: String {
-        guard let pack else { return "No indicator data. Web and SMS protection can't block anything." }
-        let n = pack.sets[SharedIndicators.setID]?.entries.count ?? 0
-        return pack.stale.isEmpty ? "\(n) malicious domain\(n == 1 ? "" : "s")" : "\(n) domains (some expired; update when online)"
+        guard let pack, let set = pack.sets[SharedIndicators.setID], !set.provenance.hasPrefix("PLACEHOLDER") else {
+            return "No threat data yet, so web and SMS protection can't block anything. \(threatDataStatus ?? "")"
+        }
+        let n = set.entries.count
+        let base = "\(n.formatted()) malicious domain\(n == 1 ? "" : "s") (\(set.provenance))"
+        return pack.stale.isEmpty ? base : base + ". This data has expired; Hachiman will update it when online."
     }
 }
 
@@ -162,7 +178,13 @@ struct ProtectionView: View {
                                   help: "Flags open, unencrypted Wi-Fi. iOS requires location permission to read Wi-Fi details; Hachiman doesn't use or store your location.")
                     if !model.wifiAllowed { Button("Allow Wi-Fi checks") { model.requestWiFiChecks() } }
                 }
-                Section("Threat data") { Text(model.indicatorSummary).font(.callout) }
+                Section("Threat data") {
+                    Text(model.indicatorSummary).font(.callout)
+                    if let s = model.threatDataStatus { Text(s).font(.footnote).foregroundStyle(.secondary) }
+                    if model.threatData.trust != nil {
+                        Button("Check for updates") { Task { await model.refreshThreatData(force: true) } }
+                    }
+                }
             }
             .navigationTitle("Hachiman")
             .refreshable { await model.scan() }

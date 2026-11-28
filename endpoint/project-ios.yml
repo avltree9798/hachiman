@@ -23,9 +23,13 @@ targets:
       - Apps/Shared
       - path: Apps/Config/bundled-iocs.json
         buildPhase: resources
+      - path: Apps/Config/intel-trust.json
+        buildPhase: resources
     dependencies:
       - package: HachimanEndpoint
         product: HachimanDomain
+      - package: HachimanEndpoint
+        product: HachimanPolicy
       - package: HachimanEndpoint
         product: HachimanThreatIntel
       - package: HachimanEndpoint

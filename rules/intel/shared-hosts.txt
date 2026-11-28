@@ -1,0 +1,37 @@
+# Hosts shared by many unrelated users. abuse.ch lists them when one user's file is
+# malicious, but blocking the whole host would break the service for everyone.
+# Exact hostnames; an entry also protects its parent domains from being blocked.
+github.com
+raw.githubusercontent.com
+objects.githubusercontent.com
+release-assets.githubusercontent.com
+gist.githubusercontent.com
+codeload.github.com
+gitlab.com
+bitbucket.org
+drive.google.com
+docs.google.com
+sites.google.com
+storage.googleapis.com
+firebasestorage.googleapis.com
+drive.usercontent.google.com
+cdn.discordapp.com
+media.discordapp.net
+dropbox.com
+www.dropbox.com
+dl.dropboxusercontent.com
+onedrive.live.com
+1drv.ms
+s3.amazonaws.com
+pastebin.com
+transfer.sh
+mediafire.com
+www.mediafire.com
+archive.org
+cdn.jsdelivr.net
+unpkg.com
+telegra.ph
+t.me
+bit.ly
+t.co
+tinyurl.com

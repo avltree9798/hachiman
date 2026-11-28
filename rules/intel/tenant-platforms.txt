@@ -1,0 +1,30 @@
+# Platforms that give each customer their own subdomain. A listed customer
+# subdomain (evil.example-platform.com) is blocked even though the platform itself
+# is a popular site; the platform's own domain never is.
+000webhostapp.com
+weebly.com
+weeblysite.com
+wixsite.com
+firebaseapp.com
+web.app
+pages.dev
+workers.dev
+r2.dev
+github.io
+gitlab.io
+netlify.app
+vercel.app
+glitch.me
+herokuapp.com
+blogspot.com
+duckdns.org
+ngrok.io
+ngrok-free.app
+azurewebsites.net
+appspot.com
+square.site
+godaddysites.com
+webflow.io
+framer.app
+mybluehost.me
+myshopify.com
