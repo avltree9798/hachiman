@@ -237,3 +237,21 @@ async def test_process_list_results_fit_but_other_routes_keep_the_small_cap(app)
     big = b'{"label":"' + b"x" * (200 * 1024) + b'"}'
     resp = await app.handle(Request("POST", "/api/v1/devices/enrol", "", {"content-type": "application/json"}, big))
     assert resp.status == 413
+
+
+async def test_cleanup_actions_are_validated(app):
+    dev = await enrol(app)
+    ok_cases = [("collect_forensics", {}), ("kill_process_tree", {"pid": 4242, "start_time": 5}),
+                ("remove_persistence", {"path": "/Users/bob/Library/LaunchAgents/com.evil.plist", "sha256": "ab" * 32}),
+                ("remove_persistence", {"path": "/Library/LaunchDaemons/com.evil.plist", "sha256": "ab" * 32})]
+    for action, params in ok_cases:
+        st, out, _ = await issue(app, dev["device_id"], action=action, params=params)
+        assert st == 201, (action, out)
+    bad = [("remove_persistence", {"path": "/etc/evil.plist", "sha256": "ab" * 32}),
+           ("remove_persistence", {"path": "/Library/LaunchDaemons/../x.plist", "sha256": "ab" * 32}),
+           ("remove_persistence", {"path": "/Users/bob/Library/LaunchAgents/sub/x.plist", "sha256": "ab" * 32}),
+           ("remove_persistence", {"path": "/Library/LaunchDaemons/x.plist", "sha256": "nope"}),
+           ("kill_process_tree", {"pid": 1, "start_time": 5}), ("collect_forensics", {"x": 1})]
+    for action, params in bad:
+        st, _, _ = await issue(app, dev["device_id"], action=action, params=params)
+        assert st == 422, (action, params)

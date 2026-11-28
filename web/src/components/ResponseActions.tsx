@@ -4,12 +4,14 @@ import type { ActionName, ActionRecord, ActionStatus } from "../api/types";
 import { relative, shortTime } from "../lib/format";
 import { Badge, type Tone } from "./Badge";
 import { Button } from "./Button";
+import { ForensicsView } from "./ForensicsView";
 import { Card, CardBody, CardHeader } from "./Card";
 import { EmptyState } from "./States";
 
 export const ACTION_LABELS: Record<ActionName, string> = {
   collect_diagnostics: "Collect diagnostics", collect_processes: "Process list", collect_software: "Software inventory", collect_network: "Recent connections", contain_executable: "Contain executable", isolate: "Isolate from network", release: "Release from isolation",
-  kill_process: "Kill process", quarantine_file: "Quarantine file",
+  kill_process: "Kill process", quarantine_file: "Quarantine file", kill_process_tree: "Kill process tree",
+  remove_persistence: "Remove login item", collect_forensics: "Forensic snapshot",
 };
 const STATUS: Record<ActionStatus, [string, Tone]> = {
   pending: ["Waiting for the device", "neutral"], delivered: ["Running on the device", "accent"], succeeded: ["Succeeded", "ok"],
@@ -37,7 +39,8 @@ const PID_MIN = 2, PID_MAX = 99_999;
 const input = "h-8 w-full rounded-md border border-line bg-surface px-2.5 text-sm text-ink focus:border-accent";
 
 function describe(a: ActionRecord): string {
-  if (a.action === "kill_process") return `PID ${String(a.params.pid)}`;
+  if (a.action === "kill_process" || a.action === "kill_process_tree") return `PID ${String(a.params.pid)}`;
+  if (a.action === "remove_persistence") return String(a.params.path ?? "");
   if (a.action === "quarantine_file") return String(a.params.path ?? "");
   return "";
 }
@@ -54,7 +57,8 @@ function decodeProcesses(output: Record<string, unknown>): ProcRow[] {
     .map((r) => [Number(r[0]), Number(r[1]), Number(r[2]), Number(r[3]), at(r[4]), at(r[5]), at(r[6]), r[7] === true]);
 }
 
-function ProcessTable({ output, isAdmin, onKill }: { output: Record<string, unknown>; isAdmin: boolean; onKill: (pid: number, start: number) => void }) {
+function ProcessTable({ output, isAdmin, onKill, onKillTree }: { output: Record<string, unknown>; isAdmin: boolean; onKill: (pid: number, start: number) => void;
+  onKillTree: (pid: number, start: number) => void }) {
   const [filter, setFilter] = useState("");
   const rows = decodeProcesses(output);
   const q = filter.trim().toLowerCase();
@@ -73,7 +77,10 @@ function ProcessTable({ output, isAdmin, onKill }: { output: Record<string, unkn
                 <td className="px-2 py-1 tnum">{r[2] === 0 ? "root" : r[2]}</td>
                 <td className="px-2 py-1 font-mono break-all">{r[4] ?? "?"}</td>
                 <td className="px-2 py-1">{r[7] ? "Apple" : r[5] ? <span className="font-mono">{r[5]}</span> : <span className="text-danger">unsigned</span>}</td>
-                {isAdmin && <td className="px-2 py-1 text-right">{r[0] > 1 && <Button size="sm" variant="ghost" aria-label={`Kill ${r[0]}`} onClick={() => onKill(r[0], r[3])}>Kill</Button>}</td>}
+                {isAdmin && <td className="whitespace-nowrap px-2 py-1 text-right">{r[0] > 1 && <>
+                  <Button size="sm" variant="ghost" aria-label={`Kill ${r[0]}`} onClick={() => onKill(r[0], r[3])}>Kill</Button>
+                  <Button size="sm" variant="ghost" aria-label={`Kill tree ${r[0]}`} onClick={() => onKillTree(r[0], r[3])}>Tree</Button>
+                </>}</td>}
               </tr>
             ))}
           </tbody>
@@ -142,11 +149,15 @@ function ConnectionsTable({ output }: { output: Record<string, unknown> }) {
   );
 }
 
-function ActionRow({ a, isAdmin, onCancel, onKill }: { a: ActionRecord; isAdmin: boolean; onCancel: (a: ActionRecord) => void; onKill: (pid: number, start: number) => void }) {
+type Handlers = { onKill: (pid: number, start: number) => void; onKillTree: (pid: number, start: number) => void;
+  onRemove: (path: string, sha256: string, label: string) => void };
+
+function ActionRow({ a, isAdmin, onCancel, onKill, onKillTree, onRemove }: { a: ActionRecord; isAdmin: boolean; onCancel: (a: ActionRecord) => void } & Handlers) {
   const [open, setOpen] = useState(false);
   const isProcs = a.action === "collect_processes" && !!a.result?.output;
   const isSoftware = a.action === "collect_software" && !!a.result?.output;
   const isNetwork = a.action === "collect_network" && !!a.result?.output;
+  const isForensics = a.action === "collect_forensics" && !!a.result?.output;
   const [label, tone] = STATUS[a.status] ?? [a.status, "neutral"];
   const detail = a.result?.detail ? (DETAIL[a.result.detail] ?? a.result.detail) : null;
   return (
@@ -161,11 +172,14 @@ function ActionRow({ a, isAdmin, onCancel, onKill }: { a: ActionRecord; isAdmin:
           {isAdmin && a.status === "pending" && <Button size="sm" variant="ghost" onClick={() => onCancel(a)}>Cancel</Button>}
           {a.result?.output && <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
             {isProcs ? (open ? "Hide processes" : "Show processes") : isSoftware ? (open ? "Hide software" : "Show software")
-              : isNetwork ? (open ? "Hide connections" : "Show connections") : (open ? "Hide output" : "Show output")}</Button>}
+              : isNetwork ? (open ? "Hide connections" : "Show connections") : isForensics ? (open ? "Hide snapshot" : "Show snapshot")
+              : (open ? "Hide output" : "Show output")}</Button>}
         </div>
       </div>
       {detail && <p className="mt-1 text-sm text-muted">{detail}</p>}
-      {open && a.result?.output && (isProcs ? <ProcessTable output={a.result.output} isAdmin={isAdmin} onKill={onKill} /> : isSoftware ? <SoftwareTable output={a.result.output} /> : isNetwork ? <ConnectionsTable output={a.result.output} /> : (
+      {open && a.result?.output && (isProcs ? <ProcessTable output={a.result.output} isAdmin={isAdmin} onKill={onKill} onKillTree={onKillTree} />
+        : isSoftware ? <SoftwareTable output={a.result.output} /> : isNetwork ? <ConnectionsTable output={a.result.output} />
+        : isForensics ? <ForensicsView output={a.result.output} isAdmin={isAdmin} onRemove={onRemove} /> : (
         <pre className="mt-2 max-h-80 overflow-auto rounded-md bg-subtle p-3 font-mono text-xs">{JSON.stringify(a.result.output, null, 2)}</pre>
       ))}
     </li>
@@ -249,6 +263,7 @@ export function ResponseActions({ deviceId, isAdmin }: { deviceId: string; isAdm
             <Button disabled={busy} onClick={() => void send("collect_processes", {}, "List the processes running on this Mac?")}>List processes</Button>
             <Button disabled={busy} onClick={() => void send("collect_software", {}, "List the apps installed on this Mac?")}>List software</Button>
             <Button disabled={busy} onClick={() => void send("collect_network", {}, "Show this Mac's recent network connections?")}>Recent connections</Button>
+            <Button disabled={busy} onClick={() => void send("collect_forensics", {}, "Collect a forensic snapshot (login items, recent downloads and where they came from)?")}>Forensic snapshot</Button>
             <Button disabled={busy} variant="danger" onClick={() => void send("isolate", {}, "Isolate this Mac? It will only be able to reach this console until released.")}>Isolate from network</Button>
             <Button disabled={busy} onClick={() => void send("release", {}, "Release this Mac from network isolation?")}>Release from isolation</Button>
             <Button disabled={busy} variant="ghost" aria-expanded={form === "kill"} onClick={() => setForm(form === "kill" ? null : "kill")}>Kill process…</Button>
@@ -274,7 +289,9 @@ export function ResponseActions({ deviceId, isAdmin }: { deviceId: string; isAdm
       {!isAdmin && error && <p role="alert" className="px-4 pt-3 text-sm text-danger">{error}</p>}
       {items === null ? <p className="px-4 py-3 text-sm text-muted">Loading…</p> : items.length === 0 ? <EmptyState title="No actions yet" /> : (
         <ul className="divide-y divide-line">{items.map((a) => <ActionRow key={a.id} a={a} isAdmin={isAdmin} onCancel={(x) => void cancel(x)}
-          onKill={(pid, start) => void send("kill_process", { pid, start_time: start }, `Kill process ${pid}? The Mac only kills it if its start time still matches.`)} />)}</ul>
+          onKill={(pid, start) => void send("kill_process", { pid, start_time: start }, `Kill process ${pid}? The Mac only kills it if its start time still matches.`)}
+          onKillTree={(pid, start) => void send("kill_process_tree", { pid, start_time: start }, `Kill process ${pid} and everything it started? Protected processes are skipped.`)}
+          onRemove={(path, sha256, label) => void send("remove_persistence", { path, sha256 }, `Remove the login item ${label}? It's stopped and its plist is moved to the quarantine vault (restorable). The Mac only acts if the file is unchanged.`)} />)}</ul>
       )}
     </Card>
   );

@@ -61,6 +61,15 @@ let handler = PrivilegedRequestHandler(component: .responder, gate: gate, now: {
     case .containExecutable(let sha, let quarantine):
         let out = Containment(vault: vault).contain(sha256: sha, quarantine: quarantine, commandID: cmd.id)
         return PrivilegedResult("killed \(out.killed.count) process(es), quarantined \(out.quarantined.count) file(s)", output: out.json)
+    case .removePersistence(let path, let sha):
+        let detail = try PersistenceRemoval(vault: vault).remove(plistPath: path, sha256: sha, commandID: cmd.id)
+        return PrivilegedResult(detail, output: ["detail": .string(detail)])
+    case .killProcessTree(let pid, let start):
+        let r = try ProcessTree.kill(pid: pid, startMicros: start)
+        let detail = "killed \(r.killed) process(es)" + (r.skipped > 0 ? ", \(r.skipped) already gone or protected" : "")
+        return PrivilegedResult(detail, output: ["detail": .string(detail), "killed": .int(Int64(r.killed)), "skipped": .int(Int64(r.skipped))])
+    case .collectForensics:
+        return PrivilegedResult("forensic snapshot collected", output: Forensics.collect())
     case .updateAgent(let version, let sha, let size):
         guard let t = try trust.load(), let stored = try? credentials.load(), stored.deviceID == t.deviceID else { throw ResponseFailure.trustMissing }
         guard busy.claim() else { throw ResponseFailure.sessionBusy }

@@ -28,6 +28,7 @@ public protocol SensorResponding: Sendable {
     func contain(_ ctx: ActionContext) async throws -> JSONValue
     func hunt(_ ctx: ActionContext) async throws -> JSONValue
     func update(_ ctx: ActionContext) async throws -> JSONValue
+    func cleanup(_ ctx: ActionContext) async throws -> JSONValue
 }
 
 /// Live shell: the root shell helper re-verifies the command and enforces the local opt-in.
@@ -60,6 +61,7 @@ public struct UnavailableResponder: SensorResponding {
     public func contain(_ ctx: ActionContext) async throws -> JSONValue { throw ResponseError.unavailable("sensor_unavailable") }
     public func hunt(_ ctx: ActionContext) async throws -> JSONValue { throw ResponseError.unavailable("sensor_unavailable") }
     public func update(_ ctx: ActionContext) async throws -> JSONValue { throw ResponseError.unavailable("responder_unavailable") }
+    public func cleanup(_ ctx: ActionContext) async throws -> JSONValue { throw ResponseError.unavailable("responder_unavailable") }
 }
 
 /// Verifies and runs signed console commands, at most once each.
@@ -166,6 +168,12 @@ public actor CommandExecutor {
             case .hunt:
                 let out = try await responder.hunt(ctx)
                 return ("succeeded", nil, out)
+            case .removePersistence, .killProcessTree:
+                let out = try await responder.cleanup(ctx)
+                return ("succeeded", out["detail"]?.stringValue, out)
+            case .collectForensics:
+                let out = try await responder.cleanup(ctx)
+                return ("succeeded", nil, out)
             case .updateAgent(let version, _, _):
                 // The responder verifies and installs, then restarts the agent shortly after this result is reported.
                 let out = try await responder.update(ctx)
@@ -244,6 +252,7 @@ public final class PrivilegedComponentClient: IsolationControlling, SensorRespon
     public func contain(_ ctx: ActionContext) async throws -> JSONValue { try await send(ctx) ?? .null }
     public func hunt(_ ctx: ActionContext) async throws -> JSONValue { try await send(ctx) ?? .null }
     public func update(_ ctx: ActionContext) async throws -> JSONValue { try await send(ctx) ?? .null }
+    public func cleanup(_ ctx: ActionContext) async throws -> JSONValue { try await send(ctx) ?? .null }
 
     @discardableResult
     func send(_ ctx: ActionContext) async throws -> JSONValue? {

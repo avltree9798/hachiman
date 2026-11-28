@@ -28,7 +28,8 @@ export interface Device {
   receipt_age_seconds: number | null; reason: string | null; group?: GroupRef | null;
   integrity_state?: "verified" | "unverified" | "failed" | null; integrity_reason?: string | null;
 }
-export type ActionName = "collect_diagnostics" | "collect_processes" | "collect_software" | "collect_network" | "contain_executable" | "isolate" | "release" | "kill_process" | "quarantine_file";
+export type ActionName = "collect_diagnostics" | "collect_processes" | "collect_software" | "collect_network" | "contain_executable" | "isolate" | "release" | "kill_process" | "quarantine_file"
+  | "kill_process_tree" | "remove_persistence" | "collect_forensics";
 export type ActionStatus = "pending" | "delivered" | "succeeded" | "failed" | "rejected" | "cancelled" | "expired";
 export interface ActionRecord {
   id: string; device_id: string; group_id: string | null; action: ActionName; params: Record<string, unknown>; reason: string | null;

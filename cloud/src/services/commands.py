@@ -29,6 +29,8 @@ POLL_LIMIT = 5
 MAX_FAN_OUT = 50
 MAX_OUTPUT_BYTES = 256 * 1024  # a full process list fits; D1 rows stay well under their limit
 SHA256_RE = re.compile(r"[0-9a-f]{64}\Z")
+# Same rule as the Mac (ActionValidation.isLaunchdPlistPath).
+LAUNCHD_PLIST_RE = re.compile(r"(/Library/Launch(Daemons|Agents)|/Users/[^/\x00]{1,255}/Library/LaunchAgents)/[^/\x00]{1,255}\.plist\Z")
 # Never touched by quarantine, even if asked (the device enforces the same list).
 PROTECTED_PREFIXES = ("/System/", "/bin/", "/sbin/", "/usr/bin/", "/usr/sbin/", "/usr/lib/", "/usr/libexec/",
                       "/private/var/db/", "/Library/Apple/", "/Library/Application Support/Hachiman/",
@@ -51,7 +53,7 @@ def _int(v: Any, lo: int, hi: int, name: str) -> int:
 def validate_params(action: Any, params: Any) -> dict[str, Any]:
     if not isinstance(params, dict):
         raise schema_error("params must be an object")
-    if action in ("collect_diagnostics", "isolate", "release", "collect_processes", "collect_software", "collect_network"):
+    if action in ("collect_diagnostics", "isolate", "release", "collect_processes", "collect_software", "collect_network", "collect_forensics"):
         if params:
             raise schema_error(f"{action} takes no parameters")
         return {}
@@ -60,6 +62,19 @@ def validate_params(action: Any, params: Any) -> dict[str, Any]:
             raise schema_error("kill_process needs pid and start_time")
         # pid 1 (launchd) is never a target; start_time pins the exact process instance.
         return {"pid": _int(params["pid"], 2, 99_999, "pid"), "start_time": _int(params["start_time"], 1, 2**62, "start_time")}
+    if action == "kill_process_tree":
+        if set(params) != {"pid", "start_time"}:
+            raise schema_error("kill_process_tree needs pid and start_time")
+        return {"pid": _int(params["pid"], 2, 99_999, "pid"), "start_time": _int(params["start_time"], 1, 2**62, "start_time")}
+    if action == "remove_persistence":
+        if set(params) != {"path", "sha256"}:
+            raise schema_error("remove_persistence needs path and sha256 (of the plist)")
+        path, sha = params["path"], params["sha256"]
+        if not isinstance(path, str) or not LAUNCHD_PLIST_RE.match(path) or "/../" in path or "/./" in path:
+            raise schema_error("path must be a plist directly in /Library/LaunchDaemons, /Library/LaunchAgents or ~/Library/LaunchAgents")
+        if not isinstance(sha, str) or not SHA256_RE.match(sha):
+            raise schema_error("sha256 must be 64 lowercase hex characters")
+        return {"path": path, "sha256": sha}
     if action == "quarantine_file":
         if set(params) != {"path", "sha256"}:
             raise schema_error("quarantine_file needs path and sha256")

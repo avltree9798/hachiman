@@ -47,6 +47,9 @@ public enum ResponseAction: Sendable, Equatable {
     case containExecutable(sha256: String, quarantine: Bool)
     case hunt(type: String, value: String)
     case updateAgent(version: String, sha256: String, size: Int)
+    case removePersistence(path: String, sha256: String)
+    case killProcessTree(pid: Int32, startTimeMicros: Int64)
+    case collectForensics
 
     public var name: String {
         switch self {
@@ -62,6 +65,9 @@ public enum ResponseAction: Sendable, Equatable {
         case .containExecutable: "contain_executable"
         case .hunt: "hunt"
         case .updateAgent: "update_agent"
+        case .removePersistence: "remove_persistence"
+        case .killProcessTree: "kill_process_tree"
+        case .collectForensics: "collect_forensics"
         }
     }
 }
@@ -97,6 +103,19 @@ public enum ActionValidation {
 
     static func parse(_ name: String, _ params: [String: JSONValue]) throws -> ResponseAction {
         switch name {
+        case "collect_forensics":
+            guard params.isEmpty else { throw CommandRejection.invalidParams }
+            return .collectForensics
+        case "remove_persistence":
+            guard Set(params.keys) == ["path", "sha256"], let path = params["path"]?.stringValue, let sha = params["sha256"]?.stringValue,
+                isLaunchdPlistPath(path), isSHA256(sha)
+            else { throw CommandRejection.invalidParams }
+            return .removePersistence(path: path, sha256: sha)
+        case "kill_process_tree":
+            guard Set(params.keys) == ["pid", "start_time"], let pid = params["pid"]?.intValue, let start = params["start_time"]?.intValue,
+                (2...99_999).contains(pid), start >= 1
+            else { throw CommandRejection.invalidParams }
+            return .killProcessTree(pid: Int32(pid), startTimeMicros: start)
         case "collect_diagnostics", "isolate", "release", "collect_processes", "collect_software", "collect_network":
             guard params.isEmpty else { throw CommandRejection.invalidParams }
             switch name {
@@ -145,6 +164,16 @@ public enum ActionValidation {
     }
 
     public static let maxAgentUpdateBytes = 100 << 20
+
+    /// A plist directly inside a launchd folder (same rule as the console).
+    public static func isLaunchdPlistPath(_ p: String) -> Bool {
+        guard p.utf8.count <= 1024, p.hasSuffix(".plist"), !p.contains("\u{0}"), !p.contains("//") else { return false }
+        let parts = p.split(separator: "/", omittingEmptySubsequences: false)
+        guard !parts.contains(".."), !parts.contains("."), let name = parts.last, !name.isEmpty else { return false }
+        let dir = parts.dropLast().joined(separator: "/")
+        if dir == "/Library/LaunchDaemons" || dir == "/Library/LaunchAgents" { return true }
+        return parts.count == 6 && parts[1] == "Users" && !parts[2].isEmpty && parts[3] == "Library" && parts[4] == "LaunchAgents"
+    }
 
     /// MAJOR.MINOR.PATCH, each 1-4 digits. Same rule as the console.
     public static func isAgentVersion(_ s: String) -> Bool {
