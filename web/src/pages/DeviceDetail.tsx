@@ -130,6 +130,9 @@ export function DeviceDetail({ id, isAdmin }: { id: string; isAdmin: boolean }) 
                 ["Platform", `${ios ? "iOS" : "macOS"} ${d.os_version ?? ""}`],
                 ["Agent", d.agent_version ?? "–"],
                 ["Group", groupControl],
+                ...(ios ? [["App integrity", <Badge tone={d.integrity_state === "verified" ? "ok" : d.integrity_state ? "warn" : "neutral"}>
+                  {d.integrity_state === "verified" ? "verified by Apple" : d.integrity_state === "failed" ? `failed (${(d.integrity_reason ?? "").replace(/_/g, " ")})`
+                    : d.integrity_state === "unverified" ? "not verified" : "not assessed"}</Badge>] as [string, React.ReactNode]] : []),
                 ["Policy", d.policy_version ?? "none"],
                 ["Last heartbeat", <span title={shortTime(d.last_seen_at)}>{relative(d.last_seen_at)}</span>],
                 ["Enrolled", shortTime(d.created_at)],

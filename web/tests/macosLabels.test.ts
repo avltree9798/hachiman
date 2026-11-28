@@ -29,3 +29,14 @@ describe("macOS wording", () => {
     expect(v.detail).toContain("Sensor isn't installed or hasn't reported yet");
   });
 });
+
+describe("iOS app integrity wording", () => {
+  it("explains unverified and failed integrity", () => {
+    expect(reasonText("app_integrity_failed")).toBe("App integrity check failed: this report may not come from the genuine app");
+    expect(reasonText("app_integrity_unverified")).toBe("App integrity not yet verified (update and open the Hachiman app)");
+    const v = deviceStatus({ platform: "ios", liveness: "live", current_protection: "degraded", last_reported_protection: "protected",
+      receipt_age_seconds: 5, reason: "app_integrity_failed", fda_state: null });
+    expect(v.label).toBe("At risk");
+    expect(v.detail).toContain("App integrity check failed");
+  });
+});

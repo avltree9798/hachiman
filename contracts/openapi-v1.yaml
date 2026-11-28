@@ -355,3 +355,17 @@ paths:
       responses:
         '200': {description: OK}
         default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /device/attest/challenge:
+    get:
+      summary: iOS: single-use App Attest challenge (5 min)
+      x-actor: device
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /device/attest:
+    post:
+      summary: iOS: register an Apple-attested app key {key_id, attestation}
+      x-actor: device
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}

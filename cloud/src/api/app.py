@@ -19,6 +19,7 @@ from common import ApiError, Clock, fmt, forbidden, new_id, unauthenticated
 from db import Database
 from services.admin import AdminService
 from services.alerts import AlertService
+from services.attest import AttestService
 from services.commands import CommandService
 from services.devices import DeviceService
 from services.group_policies import GroupPolicyService
@@ -48,6 +49,9 @@ class Config:
     admission_per_hour: int = 60
     action_key_id: str | None = None
     action_signing_seed: bytes | None = None  # Worker secret; never stored in D1
+    app_attest_app_id: str | None = None  # TeamID.BundleID of the iOS app; unset disables App Attest
+    app_attest_allow_development: bool = False  # accept development-signed builds (appattestdevelop)
+    app_attest_root_pem: str | None = None  # tests only; production uses Apple's pinned root
 
     @property
     def max_batch(self) -> int:
@@ -202,6 +206,13 @@ class App:
             email_trusted=issuer.startswith("https://") and issuer.endswith(".cloudflareaccess.com"),
         )
 
+    def attest(self, ctx: Ctx) -> AttestService:
+        from auth.apple_roots import APP_ATTEST_ROOT_PEM
+
+        return AttestService(ctx.db, self.clock, app_id=self.config.app_attest_app_id,
+                             root_pem=self.config.app_attest_root_pem or APP_ATTEST_ROOT_PEM,
+                             allow_development=self.config.app_attest_allow_development)
+
     def commands(self, ctx: Ctx) -> CommandService:
         return CommandService(ctx.db, self.clock, deployment_id=self.config.deployment_id,
                               key_id=self.config.action_key_id, seed=self.config.action_signing_seed)
@@ -255,7 +266,21 @@ async def enrol(app: App, ctx: Ctx) -> Response:
 @route("POST", "/device/heartbeat", "device")
 async def heartbeat(app: App, ctx: Ctx) -> Response:
     out = await IngestionService(ctx.db, app.clock, max_batch=app.config.max_batch).heartbeat(ctx.actor["device"], ctx.body(), request_id=ctx.request_id)
+    # iOS: the report counts as genuine only if the attested app key signed these exact bytes.
+    integrity = await app.attest(ctx).check_report(ctx.actor["device"], ctx.req.body, ctx.req.headers.get("x-hachiman-assertion"))
+    if integrity != "not_applicable":
+        out = {**out, "integrity": integrity}
     return ok(ctx, out)
+
+
+@route("GET", "/device/attest/challenge", "device")
+async def attest_challenge(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await app.attest(ctx).issue_challenge(ctx.actor["device"]))
+
+
+@route("POST", "/device/attest", "device")
+async def attest_key(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await app.attest(ctx).attest(ctx.actor["device"], ctx.body(), request_id=ctx.request_id))
 
 
 @route("POST", "/device/alerts/batch", "device")

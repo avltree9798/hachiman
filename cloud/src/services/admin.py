@@ -16,7 +16,7 @@ ROLES = {"admin", "analyst", "viewer"}
 DEVICE_COLUMNS = [
     "id", "label", "platform", "os_version", "agent_version", "status", "last_seen_at", "policy_version",
     "protection_status", "protection_reason", "fda_state", "fda_reported_verified_at", "fda_valid_until",
-    "connectivity", "created_at", "group_id",
+    "connectivity", "created_at", "group_id", "integrity_state", "integrity_reason",
 ]
 
 

@@ -127,7 +127,15 @@ def derive_status(device: dict[str, Any], *, now: str) -> dict[str, Any]:
         valid_until = parse_time(device.get("fda_valid_until"))
         if valid_until is None or now_dt > valid_until:
             return {**out, "current_protection": "unknown", "reason": "permission_verification_expired"}
-    return {**out, "current_protection": reported if reported in PROTECTION else "unknown", "reason": device.get("protection_reason")}
+    current = reported if reported in PROTECTION else "unknown"
+    reason = device.get("protection_reason")
+    if device.get("platform") == "ios" and device.get("integrity_state") in ("failed", "unverified"):
+        # An iPhone report that the attested app key didn't sign can't be trusted to say "safe".
+        code = "app_integrity_failed" if device["integrity_state"] == "failed" else "app_integrity_unverified"
+        reason = ",".join(r for r in (code, reason) if r)
+        if current == "protected":
+            current = "degraded"
+    return {**out, "current_protection": current, "reason": reason}
 
 
 class IngestionService:

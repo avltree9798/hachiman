@@ -25,6 +25,7 @@ export interface Device {
   fda_reported_verified_at: string | null; fda_valid_until: string | null; policy_version: string | null;
   liveness: "live" | "stale" | "never" | "revoked"; current_protection: string; last_reported_protection: string;
   receipt_age_seconds: number | null; reason: string | null; group?: GroupRef | null;
+  integrity_state?: "verified" | "unverified" | "failed" | null; integrity_reason?: string | null;
 }
 export type ActionName = "collect_diagnostics" | "collect_processes" | "isolate" | "release" | "kill_process" | "quarantine_file";
 export type ActionStatus = "pending" | "delivered" | "succeeded" | "failed" | "rejected" | "cancelled" | "expired";

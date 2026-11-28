@@ -34,6 +34,10 @@
     // Response-action signing: the key itself is the Worker secret ACTION_SIGNING_KEY
     // (base64 32-byte Ed25519 seed). Without it every action route returns 503.
     "ACTION_KEY_ID": "act-2026-11",
+    // iOS App Attest: reports must be signed by the attested Hachiman app key.
+    "APP_ATTEST_APP_ID": "W6RB25ZNB7.uk.co.avltree9798.hachiman.companion",
+    // The companion app is development-signed for now; set "false" for App Store / TestFlight builds.
+    "APP_ATTEST_ALLOW_DEVELOPMENT": "true",
     "ACCESS_ISSUER": "https://avltree.cloudflareaccess.com",
     "ACCESS_AUD": "2c160c20fbaa2a35af2ecb8ffae6d79e533c5a3ce9e2d6b6d476069e1e00b412",
     "BOOTSTRAP_ADMIN_EMAIL": "anthonyviriya98@gmail.com"

@@ -190,9 +190,18 @@ public struct APIClient: Sendable {
         return u
     }
 
-    public func post(_ path: String, body: JSONValue, credential: Credential?) async throws -> HTTPResponse {
+    /// Extra headers are allow-listed: callers can never override auth or content headers.
+    static let allowedExtraHeaders: Set<String> = ["x-hachiman-assertion"]
+
+    public func post(_ path: String, body: JSONValue, credential: Credential?, headers extra: [String: String] = [:]) async throws -> HTTPResponse {
         var h = ["Content-Type": "application/json", "Accept": "application/json"]
         if let credential { h["Authorization"] = "Bearer " + credential.token }
+        for (k, v) in extra {
+            guard Self.allowedExtraHeaders.contains(k.lowercased()), v.utf8.count <= 8192, !v.contains("\r"), !v.contains("\n") else {
+                throw SyncError.invalidPath
+            }
+            h[k] = v
+        }
         return try await transport.send(HTTPRequest(method: "POST", url: try url(for: path), headers: h, body: body.canonicalData()))
     }
 

@@ -58,6 +58,8 @@ def _config(env: Any) -> Config:
         profile=profile,
         admission_per_hour=int(get("ADMISSION_PER_HOUR", "60") or "60"),
         action_key_id=get("ACTION_KEY_ID"),
+        app_attest_app_id=get("APP_ATTEST_APP_ID"),
+        app_attest_allow_development=(get("APP_ATTEST_ALLOW_DEVELOPMENT", "false") or "").lower() == "true",
         action_signing_seed=_seed(get("ACTION_SIGNING_KEY")),
     )
 

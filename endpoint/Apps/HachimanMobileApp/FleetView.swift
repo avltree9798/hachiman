@@ -17,6 +17,7 @@ final class FleetModel {
     var deviceID: String?
     var status: String?
     var lastSync: Date?
+    var integrity: String?
     var busy = false
 
     init() { deviceID = (try? store.load())?.deviceID }
@@ -59,7 +60,14 @@ final class FleetModel {
         let hb = FleetReport.heartbeat(summary: summary, safariProtectionOn: safariOn, wifiCheck: wifiCheck,
                                        osVersion: UIDevice.current.systemVersion, agentVersion: Self.agentVersion,
                                        scannedAtMicros: UTCTimestamp.micros(Date()))
-        guard let resp = try? await api.post("/api/v1/device/heartbeat", body: hb, credential: stored.credential) else {
+        // Sign the exact bytes we send with the App Attest key (the console won't trust an unsigned report).
+        var headers: [String: String] = [:]
+        switch await AppAttestor(api: api, credential: stored.credential).assertion(for: hb.canonicalData()) {
+        case .signed(let a): headers["X-Hachiman-Assertion"] = a; integrity = "Verified by Apple App Attest"
+        case .unsupported: integrity = "App Attest isn't supported on this device"
+        case .failed: integrity = "App Attest failed; the console will treat this report as unverified"
+        }
+        guard let resp = try? await api.post("/api/v1/device/heartbeat", body: hb, credential: stored.credential, headers: headers) else {
             status = "Last report failed: offline"
             return
         }
@@ -72,6 +80,7 @@ final class FleetModel {
 
     func disconnect() {
         try? store.remove()
+        AppAttestor.forgetKey()
         deviceID = nil
         status = "Disconnected. Local protection keeps working."
     }
@@ -91,6 +100,7 @@ struct FleetView: View {
                         LabeledContent("Console", value: fleet.consoleURL)
                         LabeledContent("Device ID", value: String(fleet.deviceID?.prefix(8) ?? ""))
                         if let s = fleet.lastSync { LabeledContent("Last report") { Text(s, style: .relative) } }
+                        if let i = fleet.integrity { LabeledContent("App integrity", value: i) }
                         if let st = fleet.status { Text(st).font(.callout) }
                         Button("Report now") {
                             Task { await fleet.report(protection.summary, safariOn: protection.safariProtectionOn, wifiCheck: protection.wifiAllowed) }

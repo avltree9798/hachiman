@@ -32,6 +32,8 @@ const REASONS: Record<string, string> = {
   "device.integrity_anomaly": "Possible jailbreak artefact",
   "device.debugger_attached": "Debugger attached",
   "web.safari_protection_off": "Safari web protection off",
+  app_integrity_failed: "App integrity check failed: this report may not come from the genuine app",
+  app_integrity_unverified: "App integrity not yet verified (update and open the Hachiman app)",
 };
 export function reasonText(code: string | null): string | null {
   if (!code) return null;
