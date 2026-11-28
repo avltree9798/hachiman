@@ -86,3 +86,14 @@ export interface AgentUpdatesOverview {
   releases: AgentRelease[]; available: string[]; auto_update: boolean; target_version: string | null;
   fleet_versions: Record<string, number>; bucket_configured: boolean;
 }
+
+export type ChannelKind = "slack" | "discord" | "webhook";
+export interface NotificationChannel {
+  id: string; name: string; kind: ChannelKind; url: string; min_severity: Severity; include_evidence: boolean; enabled: boolean;
+  has_auth_header: boolean; created_at: string; last_sent_at: string | null; last_status: string | null; signing_secret?: string;
+}
+export type ExceptionMatch = "sha256" | "signing_id" | "team_id" | "path_prefix";
+export interface AlertException {
+  id: string; rule_id: string; match_type: ExceptionMatch; value: string; group_id: string | null; reason: string;
+  expires_at: string | null; created_by: string; created_at: string; hits: number; last_hit_at: string | null;
+}

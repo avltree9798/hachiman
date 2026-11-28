@@ -11,11 +11,12 @@ import { Devices } from "./pages/Devices";
 import { Groups } from "./pages/Groups";
 import { Hunts } from "./pages/Hunts";
 import { Lists } from "./pages/Lists";
+import { Settings } from "./pages/Settings";
 import { Overview } from "./pages/Overview";
 import { PoliciesPage } from "./pages/Policies";
 import { Audit, Incidents } from "./pages/Simple";
 
-const ROUTES = ["overview", "devices", "groups", "alerts", "incidents", "hunts", "policies", "lists", "audit"] as const;
+const ROUTES = ["overview", "devices", "groups", "alerts", "incidents", "hunts", "policies", "lists", "settings", "audit"] as const;
 
 /** Query part of the hash route (#/devices?group=<uuid>). Values are validated by the pages. */
 export function routeQuery(): URLSearchParams {
@@ -71,6 +72,7 @@ export function App() {
           {route.startsWith("device/") && <DeviceDetail id={route.slice(7)} isAdmin={me.role === "admin"} />}
           {route === "policies" && <PoliciesPage isAdmin={me.role === "admin"} />}
           {route === "lists" && (me.role === "admin" ? <Lists /> : <Overview />)}
+          {route === "settings" && (me.role === "admin" ? <Settings /> : <Overview />)}
           {route === "audit" && (me.role === "admin" ? <Audit /> : <Overview />)}
         </>
       )}

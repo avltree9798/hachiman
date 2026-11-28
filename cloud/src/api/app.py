@@ -26,6 +26,8 @@ from services.content_lists import ContentListService
 from services.push import ApnsSigner, PushService
 from services.agent_updates import AgentUpdateService
 from services.ci_releases import CiReleaseService
+from services.exceptions import ExceptionService
+from services.notifications import SEND_NOW, NotificationService
 from services.devices import DeviceService
 from services.group_policies import GroupPolicyService
 from services.groups import GroupService
@@ -67,6 +69,7 @@ class Config:
     release_store: Any = None  # R2 release bucket adapter (manifest, size, keys)
     ci_verifier: Any = None  # JwtVerifier for GitHub Actions OIDC tokens
     ci_repository: str | None = None  # OWNER/REPO whose release workflow may upload
+    http_post: Any = None  # (url, headers, body) -> (status, text): outbound webhooks
 
     @property
     def max_batch(self) -> int:
@@ -298,8 +301,22 @@ async def attest_key(app: App, ctx: Ctx) -> Response:
     return ok(ctx, await app.attest(ctx).attest(ctx.actor["device"], ctx.body(), request_id=ctx.request_id))
 
 
+def notifications(app: App, ctx: Ctx) -> NotificationService:
+    return NotificationService(ctx.db, app.clock, post=app.config.http_post, console_url=app.config.app_origin)
+
+
 @route("POST", "/device/alerts/batch", "device")
 async def alerts_batch(app: App, ctx: Ctx) -> Response:
+    queued: list[str] = []
+
+    async def on_new_alert(device: dict[str, Any], alert: dict[str, Any], request_id: str) -> None:
+        # 1. Known-good software an admin excepted: a false positive, nothing else happens.
+        if await ExceptionService(ctx.db, app.clock).apply(device, alert) is not None:
+            return
+        # 2. Tell people. 3. Contain, if the policy says so.
+        queued.extend(await notifications(app, ctx).enqueue(alert["alert_id"], alert["severity"]))
+        await auto_respond(device, alert, request_id)
+
     async def auto_respond(device: dict[str, Any], alert: dict[str, Any], request_id: str) -> None:
         # Policy-driven containment: the same signed command an admin would send.
         sha = alert.get("target_sha256")
@@ -316,8 +333,11 @@ async def alerts_batch(app: App, ctx: Ctx) -> Response:
         await commands.issue_automated(device["id"], "contain_executable", {"sha256": sha, "quarantine": mode == "contain_and_quarantine"},
                                        reason=f"automatic response to {alert['rule_id']}", request_id=request_id)
 
-    out = await IngestionService(ctx.db, app.clock, max_batch=app.config.max_batch, on_new_alert=auto_respond).ingest_alerts(
+    out = await IngestionService(ctx.db, app.clock, max_batch=app.config.max_batch, on_new_alert=on_new_alert).ingest_alerts(
         ctx.actor["device"], ctx.body(), request_id=ctx.request_id)
+    if queued:
+        # Best effort now; the cron job retries anything that didn't go out.
+        await notifications(app, ctx).deliver(only=queued, limit=SEND_NOW)
     return ok(ctx, out)
 
 
@@ -728,3 +748,47 @@ async def ci_upload_release(app: App, ctx: Ctx) -> Response:
                               request_id=ctx.request_id)
     return Response(201, json.dumps({"stored": target["key"]}).encode(), {"content-type": "application/json", "x-request-id": ctx.request_id},
                     upload=target)
+
+
+# ------------------------------------------------------------------ alert delivery and exceptions
+
+@route("GET", "/notification-channels", "human", ADMIN)
+async def list_channels(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await notifications(app, ctx).list())
+
+
+@route("POST", "/notification-channels", "human", ADMIN)
+async def create_channel(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await notifications(app, ctx).create(ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id), 201)
+
+
+@route("PATCH", "/notification-channels/" + UUID, "human", ADMIN)
+async def update_channel(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await notifications(app, ctx).update(ctx.match["id"], ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id))
+
+
+@route("DELETE", "/notification-channels/" + UUID, "human", ADMIN)
+async def delete_channel(app: App, ctx: Ctx) -> Response:
+    await notifications(app, ctx).delete(ctx.match["id"], actor_id=member_id(ctx), request_id=ctx.request_id)
+    return ok(ctx, {"deleted": True})
+
+
+@route("POST", "/notification-channels/" + UUID + "/test", "human", ADMIN)
+async def test_channel(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await notifications(app, ctx).test(ctx.match["id"]))
+
+
+@route("GET", "/alert-exceptions", "human")
+async def list_exceptions(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await ExceptionService(ctx.db, app.clock).list())
+
+
+@route("POST", "/alert-exceptions", "human", ADMIN)
+async def create_exception(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await ExceptionService(ctx.db, app.clock).create(ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id), 201)
+
+
+@route("DELETE", "/alert-exceptions/" + UUID, "human", ADMIN)
+async def delete_exception(app: App, ctx: Ctx) -> Response:
+    await ExceptionService(ctx.db, app.clock).delete(ctx.match["id"], actor_id=member_id(ctx), request_id=ctx.request_id)
+    return ok(ctx, {"deleted": True})

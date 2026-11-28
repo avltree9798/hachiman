@@ -501,6 +501,59 @@ paths:
       responses:
         '201': {description: Stored}
         default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /notification-channels:
+    get:
+      summary: Alert delivery channels (URLs masked)
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+    post:
+      summary: Add a Slack, Discord or signed webhook channel
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /notification-channels/{id}:
+    patch:
+      summary: Enable/disable a channel or change its minimum severity
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+    delete:
+      summary: Remove a channel
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /notification-channels/{id}/test:
+    post:
+      summary: Send a test notification
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /alert-exceptions:
+    get:
+      summary: Alert exceptions
+      x-actor: human
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+    post:
+      summary: Add an exception (rule + SHA-256, signing ID, team ID or path prefix)
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /alert-exceptions/{id}:
+    delete:
+      summary: Remove an exception
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
   /device/unenrol:
     post:
       summary: Local unenrolment: revoke this device's credential (audited)

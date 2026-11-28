@@ -28,6 +28,7 @@ from services.agent_updates import AgentUpdateService
 from services.commands import CommandService
 from services.ci_releases import AUDIENCE as CI_AUDIENCE, GITHUB_ISSUER, GITHUB_JWKS
 from services.content_lists import FeedError, ThreatFeed
+from services.notifications import NotificationService
 from services.overview import OverviewService
 from services.retention import RetentionService
 from services.tamper import SilentAgentSweep
@@ -38,7 +39,10 @@ _MIGRATED = False  # per-isolate flag: pending Pyloquent migrations applied
 
 
 async def _apns_send(url: str, headers: dict[str, str], body: bytes) -> tuple[int, str]:
-    resp = await fetch(url, method="POST", headers=headers, body=body.decode())
+    """Outbound HTTPS POST (APNs, notification webhooks); a slow endpoint is cut off after 10 s."""
+    import asyncio
+
+    resp = await asyncio.wait_for(fetch(url, method="POST", headers=headers, body=body.decode()), timeout=10)
     return int(getattr(resp, "status", 0)), await resp.text()
 
 
@@ -95,6 +99,7 @@ def _config(env: Any) -> Config:
         release_store=R2ReleaseStore(env.RELEASES) if getattr(env, "RELEASES", None) is not None else None,
         ci_verifier=_github_verifier(),
         ci_repository=(get("CI_REPOSITORY") or "").strip() or None,
+        http_post=_apns_send,
     )
 
 
@@ -271,6 +276,7 @@ class Default(WorkerEntrypoint):  # type: ignore[misc]
             ("retention", lambda db: RetentionService(db, clock).run(batch=90)),
             ("silent_agents", lambda db: SilentAgentSweep(db, clock).run()),
             ("agent_updates", lambda db: _agent_updates(db, clock, env)),
+            ("notifications", lambda db: NotificationService(db, clock, post=_apns_send, console_url=_config(env).app_origin).deliver()),
             ("threat_feed", lambda db: ThreatFeed(db, clock, auth_key=_config(env).abusech_auth_key, fetch_json=_get_json).run()),
         ]
         for name, job in jobs:

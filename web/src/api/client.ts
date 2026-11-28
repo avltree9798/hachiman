@@ -1,4 +1,4 @@
-import type { HuntDetail, HuntRow, HuntType, ShellSessionInfo, GroupPolicy, PolicySettings, RuleInfo, ActionName, ActionRecord, Group, AlertDetailData, AlertStatus, AlertSummary, AuditEntry, Device, DeviceDetailData, Incident, Me, Overview, Page, PolicyRow, ContentListsOverview, AgentRelease, AgentUpdatesOverview } from "./types";
+import type { HuntDetail, HuntRow, HuntType, ShellSessionInfo, GroupPolicy, PolicySettings, RuleInfo, ActionName, ActionRecord, Group, AlertDetailData, AlertStatus, AlertSummary, AuditEntry, Device, DeviceDetailData, Incident, Me, Overview, Page, PolicyRow, ContentListsOverview, AgentRelease, AgentUpdatesOverview, AlertException, ChannelKind, ExceptionMatch, NotificationChannel, Severity } from "./types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -134,6 +134,22 @@ export class ApiClient {
   setAgentUpdates(body: { auto_update: boolean; target_version: string | null }) {
     return this.request<{ auto_update: boolean; target_version: string | null }>("PUT", "/agent-updates/config", body);
   }
+  channels() { return this.request<{ items: NotificationChannel[] }>("GET", "/notification-channels"); }
+  createChannel(body: { name: string; kind: ChannelKind; url: string; min_severity: Severity; include_evidence?: boolean; auth_header?: string }) {
+    return this.request<NotificationChannel>("POST", "/notification-channels", body);
+  }
+  updateChannel(channelId: string, body: { enabled?: boolean; min_severity?: Severity }) {
+    return Promise.resolve().then(() => this.request<NotificationChannel>("PATCH", `/notification-channels/${id(channelId)}`, body));
+  }
+  deleteChannel(channelId: string) { return Promise.resolve().then(() => this.request("DELETE", `/notification-channels/${id(channelId)}`)); }
+  testChannel(channelId: string) {
+    return Promise.resolve().then(() => this.request<{ result: string }>("POST", `/notification-channels/${id(channelId)}/test`, {}));
+  }
+  exceptions() { return this.request<{ items: AlertException[] }>("GET", "/alert-exceptions"); }
+  createException(body: { rule_id: string; match_type: ExceptionMatch; value: string; reason: string; group_id?: string; expires_at?: string }) {
+    return this.request<AlertException>("POST", "/alert-exceptions", body);
+  }
+  deleteException(exceptionId: string) { return Promise.resolve().then(() => this.request("DELETE", `/alert-exceptions/${id(exceptionId)}`)); }
   audit(cursor?: string) { return this.request<Page<AuditEntry>>("GET", `/audit${query({ cursor })}`); }
 }
 

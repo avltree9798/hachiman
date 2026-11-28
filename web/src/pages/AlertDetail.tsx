@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "../api/client";
 import type { AlertDetailData, AlertStatus } from "../api/types";
 import { AlertStatusBadge, Badge, SeverityBadge } from "../components/Badge";
+import { AddException } from "../components/AddException";
 import { Button } from "../components/Button";
 import { Card, CardBody, CardHeader } from "../components/Card";
 import { IconArrowLeft } from "../components/Icons";
@@ -16,6 +17,7 @@ export function AlertDetail({ id, canWrite, isAdmin = false }: { id: string; can
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
+  const [excepting, setExcepting] = useState(false);
 
   const load = useCallback(async () => {
     try { setAlert(await api.alert(id)); setError(null); } catch (e) { setError(e instanceof ApiError ? e.message : "Couldn't load this alert."); }
@@ -48,9 +50,10 @@ export function AlertDetail({ id, canWrite, isAdmin = false }: { id: string; can
     } catch (e) { setError(e instanceof ApiError ? e.message : "Couldn't send containment."); } finally { setBusy(false); }
   };
   const canContain = isAdmin && alert.platform === "macos" && !!alert.target_sha256;
-  const actions = (canWrite || canContain) && (
+  const actions = (canWrite || canContain || isAdmin) && (
     <>
       {canContain && <Button disabled={busy} variant="danger" onClick={() => void contain()}>Contain executable</Button>}
+      {isAdmin && <Button disabled={busy} variant="ghost" onClick={() => setExcepting((v) => !v)}>Add exception</Button>}
       {canWrite && alert.status === "open" && <Button disabled={busy} onClick={() => void transition("acknowledged")}>Acknowledge</Button>}
       {canWrite && alert.status !== "resolved" && <Button disabled={busy} variant="primary" onClick={() => void transition("resolved", "resolved by analyst")}>Resolve</Button>}
       {canWrite && alert.status !== "false_positive" && <Button disabled={busy} variant="ghost" onClick={() => void transition("false_positive", "false positive")}>False positive</Button>}
@@ -65,6 +68,15 @@ export function AlertDetail({ id, canWrite, isAdmin = false }: { id: string; can
       <Page>
         <ErrorState error={error} />
         {notice && <p role="status" className="rounded-md border border-line bg-surface px-3 py-2 text-sm">{notice} <a className="underline" href={`#/device/${alert.device_id}`}>Open device</a></p>}
+        {excepting && (
+          <Card>
+            <CardHeader title="Add an exception" description="Use this for software you trust that this rule keeps flagging. It applies to new alerts, on every device." />
+            <CardBody>
+              <AddException ruleId={alert.rule_id} evidence={alert.evidence} targetSha256={alert.target_sha256}
+                onDone={(m) => { setExcepting(false); setNotice(m); }} />
+            </CardBody>
+          </Card>
+        )}
         <div className="grid gap-3 lg:grid-cols-3">
           <div className="space-y-3 lg:col-span-2">
             <Card>
