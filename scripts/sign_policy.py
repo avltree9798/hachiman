@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "cloud" / "src")
 from services.policy_chain import Signer, SignedRecord, make_manifest, make_transition  # noqa: E402
 
 # SHA-256 of the public seeds used by fixtures and tests. These may never sign real content.
-_TEST_SEED_FINGERPRINTS = {hashlib.sha256(bytes([b]) * 32).hexdigest() for b in [0x01, 0x02, 0x03, 0x04, 0x05, 0x11, 0x12, 0x13, 0x14, 0x21, 0x22, 0x99]}
+_TEST_SEED_FINGERPRINTS = {hashlib.sha256(bytes([b]) * 32).hexdigest() for b in [0x01, 0x02, 0x03, 0x04, 0x05, 0x11, 0x12, 0x13, 0x14, 0x21, 0x22, 0x41, 0x42, 0x66, 0x99]}
 
 
 def load_signer(path: Path, key_id: str) -> Signer:
