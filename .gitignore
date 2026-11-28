@@ -17,7 +17,7 @@ node_modules/
 python_modules/
 .wrangler/
 endpoint/Config/Embedded/Local/
-dist/
+/dist/
 .env
 .env.*
 *.pem
