@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import HachimanDomain
 import HachimanIPC
 
 /// Mach-service listener for a root component. Only the daemon (pinned by code
@@ -8,12 +9,16 @@ public final class PrivilegedListener: NSObject, NSXPCListenerDelegate, Hachiman
     let listener: NSXPCListener
     let requirement: String
     let handler: PrivilegedRequestHandler
+    let snapshots: [String: @Sendable () -> JSONValue]
     let queue = DispatchQueue(label: "uk.co.avltree9798.hachiman.privileged", qos: .userInitiated)
+    let snapshotQueue = DispatchQueue(label: "uk.co.avltree9798.hachiman.snapshot", qos: .utility)
 
-    public init(machServiceName: String, daemonRequirement: String, handler: PrivilegedRequestHandler) {
+    public init(machServiceName: String, daemonRequirement: String, handler: PrivilegedRequestHandler,
+                snapshots: [String: @Sendable () -> JSONValue] = [:]) {
         listener = NSXPCListener(machServiceName: machServiceName)
         requirement = daemonRequirement
         self.handler = handler
+        self.snapshots = snapshots
         super.init()
         listener.delegate = self
     }
@@ -32,6 +37,11 @@ public final class PrivilegedListener: NSObject, NSXPCListenerDelegate, Hachiman
     public func perform(_ request: Data, reply: @escaping @Sendable (Data) -> Void) {
         let h = handler
         queue.async { reply(h.handle(request)) }
+    }
+
+    public func snapshot(_ kind: String, reply: @escaping @Sendable (Data) -> Void) {
+        guard let make = snapshots[kind] else { return reply(JSONValue.object(["error": "unknown_snapshot"]).canonicalData()) }
+        snapshotQueue.async { reply(JSONValue.object(["kind": .string(kind), "data": make()]).canonicalData()) }
     }
 }
 

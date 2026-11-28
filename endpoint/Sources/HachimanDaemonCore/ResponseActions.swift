@@ -234,7 +234,19 @@ public final class PrivilegedComponentClient: IsolationControlling, SensorRespon
         }
     }
 
+    /// Read-only telemetry from the component (nil if unavailable or malformed).
+    public func snapshot(_ kind: String) async -> JSONValue? {
+        guard !requirement.isEmpty else { return nil }
+        let reply = await exchange { proxy, done in proxy.snapshot(kind) { done($0) } }
+        guard let reply, let o = (try? StrictJSON.parse(reply, maxBytes: 8 * 1024 * 1024))?.objectValue, o["kind"]?.stringValue == kind else { return nil }
+        return o["data"]
+    }
+
     func call(_ request: Data) async -> Data? {
+        await exchange { proxy, done in proxy.perform(request) { done($0) } }
+    }
+
+    func exchange(_ body: @escaping @Sendable (HachimanPrivilegedXPC, @escaping @Sendable (Data?) -> Void) -> Void) async -> Data? {
         await withCheckedContinuation { (cont: CheckedContinuation<Data?, Never>) in
             let box = XPCConnectionBox(NSXPCConnection(machServiceName: service, options: [.privileged]))
             let conn = box.conn
@@ -246,7 +258,7 @@ public final class PrivilegedComponentClient: IsolationControlling, SensorRespon
             }
             conn.resume()
             guard let proxy = conn.remoteObjectProxyWithErrorHandler({ _ in finish(nil) }) as? HachimanPrivilegedXPC else { return finish(nil) }
-            proxy.perform(request) { finish($0) }
+            body(proxy, finish)
             DispatchQueue.global().asyncAfter(deadline: .now() + 30) { finish(nil) }
         }
     }

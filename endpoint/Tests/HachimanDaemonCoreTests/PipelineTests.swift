@@ -124,3 +124,33 @@ struct PipelineTests {
         #expect(try store.alertCount() == 1)  // EXEC-001 on both execs, aggregated into one hourly alert
     }
 }
+
+@Suite("Locally produced events (snapshots)")
+struct LocalIngestTests {
+    func item(_ sig: String, path: String = "/Users/dev/Library/Application Support/evil/agent") -> JSONValue {
+        ["kind": "persistence.add", "occurred_at": "2026-11-27T10:00:00.000000Z",
+         "persistence": ["type": "launch_agent", "plist_path": "/Users/dev/Library/LaunchAgents/com.evil.agent.plist", "label": "com.evil.agent",
+                         "executable_path": .string(path), "executable_signature_status": .string(sig), "source": "snapshot"]]
+    }
+
+    @Test func unsignedPersistenceRaisesPERS001Once() async throws {
+        let (p, store) = try makePipeline()
+        try await p.ingestLocal([item("unsigned")], source: "snapshot", nowMicros: now)
+        try await p.ingestLocal([item("unsigned")], source: "snapshot", nowMicros: now)  // same snapshot again
+        let (alerts, _) = try store.listAlerts(status: nil, limit: 10, cursor: nil)
+        #expect(alerts.map(\.ruleID) == ["PERS-001"])
+        #expect(try store.eventCount() == 1)
+    }
+
+    @Test func signedPersistenceIsRecordedWithoutAlert() async throws {
+        let (p, store) = try makePipeline()
+        try await p.ingestLocal([item("valid", path: "/Applications/Zoom.app/Contents/MacOS/zoom")], source: "snapshot", nowMicros: now)
+        #expect(try store.alertCount() == 0 && store.eventCount() == 1)
+    }
+
+    @Test func malformedLocalEventsAreCountedNotThrown() async throws {
+        let (p, store) = try makePipeline()
+        try await p.ingestLocal([["no_kind": true], ["kind": "persistence.add"]], source: "snapshot", nowMicros: now)
+        #expect(try store.counter("events_decode_rejected") == 2)
+    }
+}

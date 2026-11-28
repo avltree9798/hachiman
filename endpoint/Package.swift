@@ -86,7 +86,7 @@ let package = Package(
             swiftSettings: strict
         ),
         .executableTarget(
-            name: "HachimanDaemon", dependencies: ["HachimanDaemonCore", "HachimanSensor"], swiftSettings: strict,
+            name: "HachimanDaemon", dependencies: ["HachimanDaemonCore", "HachimanSensor", "HachimanResponse"], swiftSettings: strict,
             linkerSettings: embeddedInfoPlist("daemon")
         ),
         .executableTarget(

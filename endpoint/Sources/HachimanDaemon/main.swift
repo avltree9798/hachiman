@@ -3,6 +3,7 @@ import Foundation
 import HachimanDaemonCore
 import HachimanDomain
 import HachimanIPC
+import HachimanResponse
 import HachimanRules
 import HachimanStore
 import HachimanSync
@@ -68,6 +69,20 @@ let executor = CommandExecutor(
     shell: component(HachimanIdentity.responder, unavailable: "responder_unavailable"),
     shellAllowed: { await policy.current?.allowLiveShell == true })
 let fleetSync = FleetSync(link: fleet, health: health, store: store, executor: executor, policy: policy)
+
+// Persistence watching without Endpoint Security: the root responder snapshots
+// launchd items (every user's too); changes feed the same rules ES events would.
+let responderClient = component(HachimanIdentity.responder, unavailable: "responder_unavailable")
+let persistence = PersistenceMonitor(store: store, pipeline: pipeline, fetch: {
+    guard let v = await responderClient.snapshot("persistence") else { return nil }
+    return try? PersistenceInventory.decode(v)
+})
+let persistenceTask = Task.detached {
+    while !Task.isCancelled {
+        await persistence.poll(nowMicros: UTCTimestamp.micros(Date()))
+        try? await Task.sleep(for: .seconds(60))
+    }
+}
 
 let uiHandler = UIRequestHandler(
     store: store, statusProvider: { await health.current() },

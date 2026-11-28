@@ -77,6 +77,7 @@ let handler = PrivilegedRequestHandler(component: .responder, gate: gate, now: {
 }
 
 let listener = PrivilegedListener(machServiceName: HachimanIdentity.privilegedService(teamID: team, component: HachimanIdentity.responder),
-                                  daemonRequirement: daemonReq, handler: handler)
+                                  daemonRequirement: daemonReq, handler: handler,
+                                  snapshots: ["persistence": { (try? PersistenceInventory.encode(PersistenceInventory.collect())) ?? .null }])
 listener.resume()
 withExtendedLifetime(listener) { dispatchMain() }

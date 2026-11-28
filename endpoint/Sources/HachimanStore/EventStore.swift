@@ -139,4 +139,8 @@ extension LocalStore {
         }
     }
 
+
+    public func eventExists(_ id: String) throws -> Bool {
+        try writer.read { try Bool.fetchOne($0, sql: "SELECT 1 FROM events WHERE event_id = ?", arguments: [id]) ?? false }
+    }
 }

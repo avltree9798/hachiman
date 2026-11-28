@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import HachimanCorrelation
 import HachimanDomain
@@ -89,12 +90,31 @@ public actor DetectionPipeline {
         return ProcessKey(bootID: boot, pid: pid32, pidVersion: ver32)
     }
 
+    /// Events produced on this Mac outside the ES sensor (e.g. persistence snapshots).
+    /// Each event's ID is derived from its content, so re-ingesting the same snapshot is a no-op.
+    public func ingestLocal(_ events: [JSONValue], source: String, nowMicros: Int64) throws {
+        for raw in events {
+            guard raw.objectValue?["kind"]?.stringValue != nil else {
+                try store.incrementCounter("events_decode_rejected", nowMicros: nowMicros)
+                continue
+            }
+            let digest = SHA256.hash(data: raw.canonicalData()).prefix(16).map { String(format: "%02x", $0) }.joined()
+            let id = "\(source)-\(digest)"
+            guard try !store.eventExists(id) else { continue }
+            try process(raw, eventID: id, boot: "local", source: source, nowMicros: nowMicros)
+        }
+    }
+
     func process(_ raw: JSONValue, ordinal: UInt64, batch: EventBatch, source: String, nowMicros: Int64) throws {
+        try process(raw, eventID: EventIDs.derive(bootID: batch.bootID, session: batch.session, ordinal: ordinal), boot: batch.bootID,
+                    source: source, nowMicros: nowMicros)
+    }
+
+    func process(_ raw: JSONValue, eventID: String, boot: String, source: String, nowMicros: Int64) throws {
         guard var e = raw.objectValue, let kind = e["kind"]?.stringValue else {
             try store.incrementCounter("events_decode_rejected", nowMicros: nowMicros)
             return
         }
-        let boot = batch.bootID
         let procKey = Self.key(e["process"], boot: boot)
 
         // Secondary self-write guard: suppress before persistence, counted apart from loss (REQ-EPT-008a).
@@ -103,7 +123,6 @@ public actor DetectionPipeline {
             return
         }
 
-        let eventID = EventIDs.derive(bootID: boot, session: batch.session, ordinal: ordinal)
         guard let occurredText = e["occurred_at"]?.stringValue, let occurred = UTCTimestamp.parseMicros(occurredText) else {
             try store.incrementCounter("events_decode_rejected", nowMicros: nowMicros)
             return

@@ -89,4 +89,6 @@ public enum HachimanIdentity {
 /// console's signed envelope, which the root component verifies itself.
 @objc public protocol HachimanPrivilegedXPC {
     func perform(_ request: Data, reply: @escaping @Sendable (Data) -> Void)
+    /// Read-only local telemetry (e.g. "persistence"). Never acts; daemon-only like perform.
+    func snapshot(_ kind: String, reply: @escaping @Sendable (Data) -> Void)
 }
