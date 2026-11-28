@@ -18,6 +18,13 @@ final class FleetModel {
     var status: String?
     var lastSync: Date?
     var integrity: String?
+    private var gate = ReportGate()
+
+    /// Reports a completed scan exactly once (foreground and background both call this).
+    func reportScan(_ model: ProtectionModel) async {
+        guard gate.shouldReport(scanAt: model.lastScan) else { return }
+        await report(model.summary, safariOn: model.safariProtectionOn, wifiCheck: model.wifiAllowed)
+    }
     var busy = false
 
     init() { deviceID = (try? store.load())?.deviceID }

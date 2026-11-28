@@ -1,3 +1,4 @@
+import BackgroundTasks
 import CoreLocation
 import HachimanDomain
 import HachimanMobileThreat
@@ -14,6 +15,15 @@ import UIKit
 struct HachimanMobileApp: App {
     @State private var model = ProtectionModel()
     @State private var fleet = FleetModel()
+    @Environment(\.scenePhase) private var phase
+
+    /// Asks iOS to wake Hachiman again (it decides when; at most every 15 minutes).
+    nonisolated static func scheduleRefresh() {
+        let req = BGAppRefreshTaskRequest(identifier: BackgroundRefresh.taskIdentifier)
+        req.earliestBeginDate = BackgroundRefresh.earliestBegin(after: Date())
+        try? BGTaskScheduler.shared.submit(req)
+    }
+
     var body: some Scene {
         WindowGroup {
             TabView {
@@ -24,11 +34,21 @@ struct HachimanMobileApp: App {
             }
             .environment(model)
             .environment(fleet)
-            .task { await model.start() }
-            .onChange(of: model.lastScan) {
-                // Every completed scan reports to the console (no-op when not enrolled).
-                Task { await fleet.report(model.summary, safariOn: model.safariProtectionOn, wifiCheck: model.wifiAllowed) }
+            .task {
+                await model.start()
+                Self.scheduleRefresh()
             }
+            .onChange(of: model.lastScan) {
+                // Every completed scan reports to the console once (no-op when not enrolled).
+                Task { await fleet.reportScan(model) }
+            }
+        }
+        .onChange(of: phase) { _, p in if p == .background { Self.scheduleRefresh() } }
+        // Woken by iOS while closed or in the background: scan, report, book the next run.
+        .backgroundTask(.appRefresh(BackgroundRefresh.taskIdentifier)) {
+            Self.scheduleRefresh()
+            await model.backgroundScan()
+            await fleet.reportScan(model)
         }
     }
 }
@@ -89,6 +109,13 @@ final class ProtectionModel: NSObject, CLLocationManagerDelegate {
     }
 
     func requestWiFiChecks() { location.requestWhenInUseAuthorization() }
+
+    /// Background refresh: the same checks without UI work; indicators load on first use.
+    func backgroundScan() async {
+        wifiAllowed = [.authorizedWhenInUse, .authorizedAlways].contains(location.authorizationStatus)
+        if pack == nil { pack = SharedIndicators.loadPack() }
+        await scan()
+    }
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let allowed = [.authorizedWhenInUse, .authorizedAlways].contains(manager.authorizationStatus)
