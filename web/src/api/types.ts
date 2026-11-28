@@ -104,3 +104,10 @@ export interface RelatedAlert {
   first_seen_at: string; last_seen_at: string; cloud_created_at: string; target_sha256: string | null; device_label?: string | null;
 }
 export interface RelatedAlerts { timeline: RelatedAlert[]; other_devices: RelatedAlert[]; devices_affected: number }
+
+export interface KevCve { id: string; name: string; added: string; due: string }
+export interface DeviceVulnerabilities {
+  items: { product: string; bundle_id: string | null; version: string; cpe: string; checked_at: string | null; cves: KevCve[] | null; error: string | null }[];
+  inventory_at: string | null; exposed: number;
+}
+export interface FleetVulnerability { product: string; version: string; cpe: string; device_count: number; device_ids: string[]; cves: KevCve[] }

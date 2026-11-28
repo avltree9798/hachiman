@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Me } from "../api/types";
-import { BrandMark, IconAlerts, IconAudit, IconDevices, IconGroups, IconHunt, IconIncidents, IconLists, IconSettings, IconOverview, IconPolicies } from "./Icons";
+import { BrandMark, IconAlerts, IconAudit, IconDevices, IconGroups, IconHunt, IconIncidents, IconLists, IconSettings, IconVuln, IconOverview, IconPolicies } from "./Icons";
 
 export const NAV = [
   { id: "overview", label: "Overview", icon: <IconOverview /> },
@@ -8,6 +8,7 @@ export const NAV = [
   { id: "incidents", label: "Incidents", icon: <IconIncidents /> },
   { id: "hunts", label: "Hunt", icon: <IconHunt /> },
   { id: "devices", label: "Devices", icon: <IconDevices /> },
+  { id: "vulnerabilities", label: "Vulnerabilities", icon: <IconVuln /> },
   { id: "groups", label: "Groups", icon: <IconGroups /> },
   { id: "policies", label: "Policies", icon: <IconPolicies /> },
   { id: "lists", label: "Lists", icon: <IconLists />, adminOnly: true },

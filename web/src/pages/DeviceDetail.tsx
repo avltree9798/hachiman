@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "../api/client";
 import { pushResultText } from "../lib/scan";
+import { DeviceVulnerabilitiesCard } from "../components/Vulnerabilities";
 import type { DeviceDetailData } from "../api/types";
 import { AlertStatusBadge, Badge, SeverityBadge, StatusBadge, type Tone } from "../components/Badge";
 import { Button } from "../components/Button";
@@ -146,6 +147,7 @@ export function DeviceDetail({ id, isAdmin }: { id: string; isAdmin: boolean }) 
                   .map(([k, label]) => [label, <span className="tnum">{String(d.posture?.[k])}</span>])} />
               </Card>
             )}
+            {!ios && <DeviceVulnerabilitiesCard deviceId={d.id} />}
             {!ios && d.status === "active" && <ResponseActions deviceId={d.id} isAdmin={isAdmin} />}
             {!ios && d.status === "active" && isAdmin && <LiveShell deviceId={d.id} />}
             <Card>

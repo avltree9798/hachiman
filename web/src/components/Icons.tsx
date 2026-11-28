@@ -15,6 +15,7 @@ export const IconAlerts = () => <Icon><path d="M10 3 2.8 15.5a1 1 0 0 0 .9 1.5h1
 export const IconIncidents = () => <Icon><circle cx="6" cy="6" r="2.5" /><circle cx="14" cy="6" r="2.5" /><circle cx="10" cy="14" r="2.5" /><path d="m7.5 8 1.5 3.6M12.5 8 11 11.6" /></Icon>;
 export const IconPolicies = () => <Icon><path d="M10 2.5 4 5v4.5c0 3.6 2.5 6.6 6 8 3.5-1.4 6-4.4 6-8V5Z" /><path d="m7.5 10 1.8 1.8L13 8" /></Icon>;
 export const IconSettings = () => <Icon><circle cx="10" cy="10" r="2.5" /><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4" /></Icon>;
+export const IconVuln = () => <Icon><path d="M10 2.5 3.5 5v4.5c0 4 2.8 6.9 6.5 8 3.7-1.1 6.5-4 6.5-8V5Z" /><path d="M10 7v3.5M10 13h.01" /></Icon>;
 export const IconAudit = () => <Icon><path d="M6 3h6l3 3v11H6Z" /><path d="M12 3v3h3M8.5 10h4M8.5 13h4" /></Icon>;
 export const IconGroups = () => <Icon><rect x="2.5" y="4" width="7" height="5" rx="1" /><rect x="10.5" y="11" width="7" height="5" rx="1" /><path d="M6 9v4.5h4.5" /></Icon>;
 export const IconLists = () => <Icon><path d="M7 5.5h9M7 10h9M7 14.5h9" /><path d="M4 5.5h.01M4 10h.01M4 14.5h.01" /></Icon>;

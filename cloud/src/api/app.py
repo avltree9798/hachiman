@@ -28,6 +28,7 @@ from services.agent_updates import AgentUpdateService
 from services.ci_releases import CiReleaseService
 from services.exceptions import ExceptionService
 from services.malware_feed import MalwareFeed, malware_page
+from services.vulnerabilities import VulnerabilityService
 from services.notifications import SEND_NOW, NotificationService
 from services.devices import DeviceService
 from services.group_policies import GroupPolicyService
@@ -514,7 +515,12 @@ async def device_commands(app: App, ctx: Ctx) -> Response:
 
 @route("POST", "/device/commands/" + UUID + "/result", "device", max_body=LARGE_BODY_BYTES)
 async def device_command_result(app: App, ctx: Ctx) -> Response:
-    return ok(ctx, await app.commands(ctx).report(ctx.actor["device"], ctx.match["id"], ctx.body(), request_id=ctx.request_id))
+    out = await app.commands(ctx).report(ctx.actor["device"], ctx.match["id"], ctx.body(), request_id=ctx.request_id)
+    action, output = out.pop("action", None), out.pop("output", None)
+    if action == "collect_software" and out["status"] == "succeeded":
+        # Keep the app list for vulnerability matching.
+        await VulnerabilityService(ctx.db, app.clock).save_inventory(ctx.actor["device"]["id"], output)
+    return ok(ctx, out)
 
 
 @route("GET", "/rules", "human")
@@ -813,3 +819,15 @@ async def device_malware_hashes(app: App, ctx: Ctx) -> Response:
 @route("GET", "/malware-hashes/status", "human")
 async def malware_status(app: App, ctx: Ctx) -> Response:
     return ok(ctx, await MalwareFeed(ctx.db, app.clock, auth_key=app.config.abusech_auth_key, post_form=None).status())
+
+
+# ------------------------------------------------------------------ known-exploited vulnerabilities
+
+@route("GET", "/devices/" + UUID + "/vulnerabilities", "human")
+async def device_vulnerabilities(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await VulnerabilityService(ctx.db, app.clock).for_device(ctx.match["id"]))
+
+
+@route("GET", "/vulnerabilities", "human")
+async def fleet_vulnerabilities(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await VulnerabilityService(ctx.db, app.clock).fleet())

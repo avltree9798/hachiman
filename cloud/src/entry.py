@@ -30,6 +30,7 @@ from services.ci_releases import AUDIENCE as CI_AUDIENCE, GITHUB_ISSUER, GITHUB_
 from services.content_lists import FeedError, ThreatFeed
 from services.malware_feed import MalwareFeed
 from services.notifications import NotificationService
+from services.vulnerabilities import VulnerabilityService
 from services.overview import OverviewService
 from services.retention import RetentionService
 from services.tamper import SilentAgentSweep
@@ -215,6 +216,14 @@ async def _body(request: Any, headers: dict[str, str]) -> bytes:
     return (await request.text()).encode("utf-8")
 
 
+async def _software_inventory(db: Database, clock: Clock, env: Any) -> Any:
+    cfg = _config(env)
+    if not cfg.action_key_id or not cfg.action_signing_seed:
+        return {"skipped": "no_signing_key"}
+    commands = CommandService(db, clock, deployment_id=cfg.deployment_id, key_id=cfg.action_key_id, seed=cfg.action_signing_seed)
+    return await VulnerabilityService(db, clock).request_inventories(commands)
+
+
 async def _agent_updates(db: Database, clock: Clock, env: Any) -> Any:
     cfg = _config(env)
     if not cfg.action_key_id or not cfg.action_signing_seed:
@@ -294,6 +303,8 @@ class Default(WorkerEntrypoint):  # type: ignore[misc]
             ("silent_agents", lambda db: SilentAgentSweep(db, clock).run()),
             ("agent_updates", lambda db: _agent_updates(db, clock, env)),
             ("notifications", lambda db: NotificationService(db, clock, post=_apns_send, console_url=_config(env).app_origin).deliver()),
+            ("software_inventory", lambda db: _software_inventory(db, clock, env)),
+            ("vulnerabilities", lambda db: VulnerabilityService(db, clock, get=_get_json).refresh()),
             ("malware_feed", lambda db: MalwareFeed(db, clock, auth_key=_config(env).abusech_auth_key, post_form=_post_form).run()),
             ("threat_feed", lambda db: ThreatFeed(db, clock, auth_key=_config(env).abusech_auth_key, fetch_json=_get_json).run()),
         ]

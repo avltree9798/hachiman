@@ -306,7 +306,7 @@ class CommandService:
         result = {"status": body["status"], "detail": detail, "output": output}
         if not is_uuid(command_id):
             raise not_found()
-        row = await self.db.table("device_commands").select("id", "device_id", "status", "result_json").where("id", command_id).first()
+        row = await self.db.table("device_commands").select("id", "device_id", "status", "result_json", "action").where("id", command_id).first()
         if row is None or row["device_id"] != device["id"]:
             raise not_found()  # never reveal another device's commands
         if row["status"] in RESULT_STATES:
@@ -321,4 +321,4 @@ class CommandService:
                 {"status": body["status"], "completed_at": now, "result_json": json.dumps(result, sort_keys=True)})
             await audit.record(self.db, actor_type="device", actor_id=device["id"], action="action.result", target_id=command_id,
                                outcome=body["status"], request_id=request_id, created_at=now, detail=(detail or None))
-        return {"id": command_id, "status": body["status"]}
+        return {"id": command_id, "status": body["status"], "action": row["action"], "output": output}

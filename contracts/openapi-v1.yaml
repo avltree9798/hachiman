@@ -575,6 +575,20 @@ paths:
       responses:
         '200': {description: OK}
         default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /devices/{id}/vulnerabilities:
+    get:
+      summary: Known-exploited vulnerabilities (CISA KEV via NVD) in this Mac's macOS and common apps
+      x-actor: human
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /vulnerabilities:
+    get:
+      summary: Fleet view of product versions with known-exploited vulnerabilities
+      x-actor: human
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
   /device/unenrol:
     post:
       summary: Local unenrolment: revoke this device's credential (audited)
