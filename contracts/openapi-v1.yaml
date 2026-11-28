@@ -494,6 +494,13 @@ paths:
       responses:
         '200': {description: OK}
         default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /device/ci/agent-releases/{version}/{kind}:
+    put:
+      summary: Release workflow upload of a Mac agent archive or manifest to R2 (GitHub Actions OIDC; immutable)
+      x-actor: public
+      responses:
+        '201': {description: Stored}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
   /device/unenrol:
     post:
       summary: Local unenrolment: revoke this device's credential (audited)

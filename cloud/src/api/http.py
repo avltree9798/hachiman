@@ -37,6 +37,7 @@ class Response:
     body: bytes = b""
     headers: dict[str, str] = field(default_factory=dict)
     stream_key: str | None = None  # entry streams this object from the R2 release bucket instead of `body`
+    upload: dict[str, Any] | None = None  # entry stores the request body (or these bytes) in the release bucket
 
 
 def json_response(status: int, payload: Any, request_id: str, extra: dict[str, str] | None = None) -> Response:

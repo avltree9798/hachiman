@@ -7,6 +7,7 @@ identity comes only from the bearer credential, never the request body.
 
 from __future__ import annotations
 
+import json
 import re
 import time
 from dataclasses import dataclass, field
@@ -24,6 +25,7 @@ from services.commands import CommandService
 from services.content_lists import ContentListService
 from services.push import ApnsSigner, PushService
 from services.agent_updates import AgentUpdateService
+from services.ci_releases import CiReleaseService
 from services.devices import DeviceService
 from services.group_policies import GroupPolicyService
 from services.groups import GroupService
@@ -63,6 +65,8 @@ class Config:
     apns_topic: str | None = None  # the iOS app's bundle ID
     apns_send: Any = None  # (url, headers, body) -> (status, text); the Worker's fetch
     release_store: Any = None  # R2 release bucket adapter (manifest, size, keys)
+    ci_verifier: Any = None  # JwtVerifier for GitHub Actions OIDC tokens
+    ci_repository: str | None = None  # OWNER/REPO whose release workflow may upload
 
     @property
     def max_batch(self) -> int:
@@ -711,3 +715,16 @@ async def deploy_agent_release(app: App, ctx: Ctx) -> Response:
 @route("PUT", "/agent-updates/config", "human", ADMIN)
 async def configure_agent_updates(app: App, ctx: Ctx) -> Response:
     return ok(ctx, await AgentUpdateService(ctx.db, app.clock, None).set_config(ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id))
+
+
+@route("PUT", "/device/ci/agent-releases/" + VERSION + "/(?P<kind>archive|manifest)", "public", max_body=4096)
+async def ci_upload_release(app: App, ctx: Ctx) -> Response:
+    """Release workflow upload (GitHub OIDC). The archive body is streamed to R2 by the
+    Worker entry, never read here; the manifest is small and validated here."""
+    svc = CiReleaseService(ctx.db, app.clock, verifier=app.config.ci_verifier, repository=app.config.ci_repository,
+                           store=app.config.release_store)
+    kind = ctx.match["kind"]
+    target = await svc.target(ctx.req.headers, ctx.match["version"], kind, ctx.req.body if kind == "manifest" else b"",
+                              request_id=ctx.request_id)
+    return Response(201, json.dumps({"stored": target["key"]}).encode(), {"content-type": "application/json", "x-request-id": ctx.request_id},
+                    upload=target)

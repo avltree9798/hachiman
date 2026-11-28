@@ -26,12 +26,14 @@ from correlation.fleet import FleetCorrelator, load_fleet_rules
 from db import Database, run_migrations
 from services.agent_updates import AgentUpdateService
 from services.commands import CommandService
+from services.ci_releases import AUDIENCE as CI_AUDIENCE, GITHUB_ISSUER, GITHUB_JWKS
 from services.content_lists import FeedError, ThreatFeed
 from services.overview import OverviewService
 from services.retention import RetentionService
 from services.tamper import SilentAgentSweep
 
 _JWKS: JwksCache | None = None  # per-isolate public-key cache only (no request identity)
+_GITHUB_JWKS: JwksCache | None = None  # GitHub Actions OIDC keys (release uploads)
 _MIGRATED = False  # per-isolate flag: pending Pyloquent migrations applied
 
 
@@ -91,7 +93,16 @@ def _config(env: Any) -> Config:
         apns_topic=(get("APNS_TOPIC") or "").strip() or None,
         apns_send=_apns_send,
         release_store=R2ReleaseStore(env.RELEASES) if getattr(env, "RELEASES", None) is not None else None,
+        ci_verifier=_github_verifier(),
+        ci_repository=(get("CI_REPOSITORY") or "").strip() or None,
     )
+
+
+def _github_verifier() -> JwtVerifier:
+    global _GITHUB_JWKS
+    if _GITHUB_JWKS is None:
+        _GITHUB_JWKS = JwksCache(GITHUB_JWKS, _fetch_json, ttl_seconds=600)
+    return JwtVerifier(issuer=GITHUB_ISSUER, audience=CI_AUDIENCE, jwks=_GITHUB_JWKS, extra_header=frozenset({"x5t"}))
 
 
 def _absent(v: Any) -> bool:
@@ -204,6 +215,26 @@ async def _stream_release(env: Any, resp: Any) -> Any:
     return JsResponse.new(obj.body, init)
 
 
+async def _store_upload(env: Any, request: Any, headers: dict[str, str], resp: Any, streamed: bool) -> Any:
+    """Writes an authorised release upload to R2: the manifest bytes the app validated,
+    or the archive request body streamed straight through (bounded by Content-Length)."""
+    def error(status: int, code: str, message: str) -> Any:
+        return Response(json.dumps({"error": {"code": code, "message": message}}), status=status, headers={"content-type": "application/json"})
+
+    up = resp.upload
+    if "bytes" in up:
+        await env.RELEASES.put(up["key"], up["bytes"].decode("utf-8"))
+    else:
+        if not streamed:
+            return error(400, "bad_request", "archive uploads must be streamed")
+        length = headers.get("content-length", "")
+        if not length.isdigit() or not 0 < int(length) <= up["max_bytes"]:
+            return error(413, "too_large", "Content-Length is required and must be within the release size limit")
+        js_request = getattr(request, "js_object", request)
+        await env.RELEASES.put(up["key"], js_request.body)
+    return Response(resp.body.decode("utf-8"), status=resp.status, headers=resp.headers)
+
+
 class Default(WorkerEntrypoint):  # type: ignore[misc]
     async def fetch(self, request: Any) -> Any:
         from urllib.parse import urlsplit
@@ -211,12 +242,16 @@ class Default(WorkerEntrypoint):  # type: ignore[misc]
         url = urlsplit(str(request.url))
         headers = _headers(request)
         method = str(request.method).upper()
-        body = await _body(request, headers) if method in ("POST", "PUT", "PATCH") else b""
+        # A release archive upload is streamed to R2 below, never read into Python.
+        streamed_upload = method == "PUT" and url.path.startswith("/api/v1/device/ci/agent-releases/") and url.path.endswith("/archive")
+        body = b"" if streamed_upload else await _body(request, headers) if method in ("POST", "PUT", "PATCH") else b""
         await _ensure_migrated(self.env)
         app = App(_config(self.env), binding=self.env.DB, clock=Clock(), verifier=_verifier(self.env))
         resp = await app.handle(Request(method=method, path=url.path, query_string=url.query, headers=headers, body=body))
         if resp.stream_key is not None:
             return await _stream_release(self.env, resp)
+        if resp.upload is not None:
+            return await _store_upload(self.env, request, headers, resp, streamed_upload)
         return Response(resp.body.decode("utf-8"), status=resp.status, headers=resp.headers)
 
     async def scheduled(self, controller: Any, env: Any = None, ctx: Any = None) -> None:

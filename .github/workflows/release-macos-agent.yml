@@ -1,0 +1,96 @@
+# Builds, signs and publishes the Mac agent to the private R2 release bucket.
+# Runs on a tag agent-vMAJOR.MINOR.PATCH (or manually). Macs only install it after
+# verifying its code signatures (this team), version and hashes themselves; an admin
+# registers each version in the console (Lists › Mac agent updates) before it rolls out.
+#
+# Secrets (in the "release" environment; restrict who can approve it):
+#   MACOS_SIGNING_CERT_P12           base64 of the .p12 export of your signing certificate + key
+#   MACOS_SIGNING_CERT_PASSWORD      the .p12 password
+# No Cloudflare credential: the upload is authenticated by this job's GitHub OIDC token,
+# which the console accepts only from this workflow, environment and version tag.
+name: release-macos-agent
+on:
+  push:
+    tags: ["agent-v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build (MAJOR.MINOR.PATCH)"
+        required: true
+permissions:
+  contents: read
+  id-token: write  # the OIDC token the console verifies for the upload
+concurrency:
+  group: release-macos-agent
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-26
+    environment: release
+    timeout-minutes: 45
+    env:
+      TEAM_ID: W6RB25ZNB7
+      CONSOLE: https://hachiman.avltree9798.co.uk
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.13" }
+
+      - name: Version
+        id: v
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then V="${GITHUB_REF_NAME#agent-v}"; else V="$INPUT_VERSION"; fi
+          [[ "$V" =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$ ]] || { echo "::error::version must be MAJOR.MINOR.PATCH (got '$V')"; exit 1; }
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Rule bundle
+        run: |
+          pip install pyyaml==6.0.2
+          python scripts/build_rules.py
+
+      - name: Tests (the release must pass the same gates as CI)
+        run: cd endpoint && swift build --build-tests && swift test --skip-build
+
+      - name: Signing keychain (temporary, deleted at the end)
+        env:
+          P12: ${{ secrets.MACOS_SIGNING_CERT_P12 }}
+          P12_PASSWORD: ${{ secrets.MACOS_SIGNING_CERT_PASSWORD }}
+        run: |
+          KC="$RUNNER_TEMP/hachiman-signing.keychain-db"
+          KC_PASS="$(openssl rand -hex 24)"
+          security create-keychain -p "$KC_PASS" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KC_PASS" "$KC"
+          printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KC" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/cert.p12"
+          # Apple's intermediate for development / Developer ID certificates.
+          curl -fsSL -o "$RUNNER_TEMP/wwdr.cer" https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer
+          security import "$RUNNER_TEMP/wwdr.cer" -k "$KC" || true
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PASS" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          security find-identity -v -p codesigning "$KC" | grep -q "$TEAM_ID" || { echo "::error::no signing identity for $TEAM_ID in the certificate"; exit 1; }
+
+      - name: Build and sign
+        run: HACHIMAN_VERSION="${{ steps.v.outputs.version }}" scripts/build-macos-local.sh "$TEAM_ID"
+
+      - name: Package (re-verifies signatures, versions and the pinned rule hash)
+        run: scripts/package-macos-agent.sh "$TEAM_ID" "${{ steps.v.outputs.version }}"
+
+      - name: Upload to the release bucket through the console (OIDC, immutable)
+        run: scripts/upload-macos-agent-ci.sh "${{ steps.v.outputs.version }}" "$CONSOLE"
+
+      - name: Summary
+        run: |
+          {
+            echo "### Mac agent ${{ steps.v.outputs.version }}"
+            echo '```json'; cat "dist/release/hachiman-agent-${{ steps.v.outputs.version }}.json"; echo '```'
+            echo "Register it in the console: Lists › Mac agent updates."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the signing keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/hachiman-signing.keychain-db" 2>/dev/null || true

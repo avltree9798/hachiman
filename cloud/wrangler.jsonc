@@ -44,6 +44,8 @@
     // APNS_AUTH_KEY; APNS_KEY_ID is that key's ID from the Apple Developer portal.
     "APNS_TEAM_ID": "W6RB25ZNB7",
     "APNS_TOPIC": "uk.co.avltree9798.hachiman.companion",
+    // Only this repository's release workflow (GitHub OIDC, environment "release") may upload Mac agent releases.
+    "CI_REPOSITORY": "avltree9798/hachiman",
     "ACCESS_ISSUER": "https://avltree.cloudflareaccess.com",
     "ACCESS_AUD": "2c160c20fbaa2a35af2ecb8ffae6d79e533c5a3ce9e2d6b6d476069e1e00b412",
     "BOOTSTRAP_ADMIN_EMAIL": "anthonyviriya98@gmail.com"

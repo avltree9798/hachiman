@@ -105,12 +105,15 @@ class JwksCache:
 
 
 class JwtVerifier:
-    def __init__(self, *, issuer: str, audience: str, jwks: JwksCache) -> None:
+    def __init__(self, *, issuer: str, audience: str, jwks: JwksCache, extra_header: frozenset[str] = frozenset()) -> None:
         if not issuer or not audience:
             raise ValueError("issuer and audience are required")
         self.issuer = issuer
         self.audience = audience
         self.jwks = jwks
+        # Informational header fields a specific issuer adds (GitHub: x5t). Never key-selecting ones.
+        assert not extra_header & {"jku", "jwk", "x5u", "x5c", "crit"}
+        self.allowed_header = frozenset({"alg", "kid", "typ"}) | extra_header
 
     async def verify(self, token: Any) -> dict[str, Any]:
         if not isinstance(token, str) or len(token) > MAX_TOKEN_BYTES:
@@ -123,7 +126,7 @@ class JwtVerifier:
         signature = _b64u_decode(parts[2]) if parts[2] else b""
         if header.get("alg") != "RS256":
             raise JwtError("unsupported_alg")
-        if set(header) - {"alg", "kid", "typ"}:
+        if set(header) - self.allowed_header:
             raise JwtError("unsupported_header")  # e.g. crit, jku, x5u, embedded jwk
         kid = header.get("kid")
         if not isinstance(kid, str) or not kid:
