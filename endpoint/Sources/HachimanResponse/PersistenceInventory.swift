@@ -13,8 +13,11 @@ public struct PersistenceItem: Codable, Sendable, Equatable {
     public let signatureStatus: String  // apple | valid | adhoc | unsigned | invalid | missing | unknown
     public let teamID: String?
     public let plistSHA256: String
+    public var executableSHA256: String? = nil
 
-    public init(plistPath: String, type: String, label: String?, executablePath: String?, signatureStatus: String, teamID: String?, plistSHA256: String) {
+    public init(plistPath: String, type: String, label: String?, executablePath: String?, signatureStatus: String, teamID: String?, plistSHA256: String,
+                executableSHA256: String? = nil) {
+        self.executableSHA256 = executableSHA256
         self.plistPath = plistPath
         self.type = type
         self.label = label
@@ -52,7 +55,7 @@ public enum PersistenceInventory {
                 let sig = program.map(signature) ?? ("unknown", nil)
                 out.append(PersistenceItem(plistPath: path, type: type, label: (plist["Label"] as? String).map { String($0.prefix(256)) },
                                            executablePath: program.map { String($0.prefix(1024)) }, signatureStatus: sig.0, teamID: sig.1,
-                                           plistSHA256: sha256(data)))
+                                           plistSHA256: sha256(data), executableSHA256: program.flatMap(Containment.sha256(path:))))
             }
         }
         return out

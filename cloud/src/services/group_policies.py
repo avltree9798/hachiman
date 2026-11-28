@@ -19,7 +19,8 @@ from rule_catalog_data import CATALOG_JSON
 
 SEVERITIES = {"informational", "low", "medium", "high", "critical"}
 DEFAULT_SETTINGS: dict[str, Any] = {"disabled_rules": [], "severity_overrides": {}, "allow_live_shell": False,
-                                    "blocked_domains": [], "blocked_ips": []}
+                                    "blocked_domains": [], "blocked_ips": [], "auto_response": {}}
+AUTO_RESPONSES = {"contain", "contain_and_quarantine"}
 MAX_BLOCKED = 1000
 DOMAIN_RE = re.compile(r"(?=.{1,253}\Z)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\Z")
 SETTING_KEYS = set(DEFAULT_SETTINGS)
@@ -53,8 +54,12 @@ def validate_settings(s: Any) -> dict[str, Any]:
         clean_ips = sorted({str(ipaddress.ip_address(i.strip())) for i in ips})
     except ValueError:
         raise schema_error("blocked_ips contains an invalid address") from None
+    auto = s["auto_response"]
+    macos_rules = {r["id"] for r in _CATALOG if "macos" in r["platforms"]}
+    if not isinstance(auto, dict) or any(k not in macos_rules or v not in AUTO_RESPONSES for k, v in auto.items()):
+        raise schema_error("auto_response maps macOS rule ids to contain or contain_and_quarantine")
     return {"disabled_rules": sorted(disabled), "severity_overrides": dict(sorted(overrides.items())), "allow_live_shell": s["allow_live_shell"],
-            "blocked_domains": clean_domains, "blocked_ips": clean_ips}
+            "blocked_domains": clean_domains, "blocked_ips": clean_ips, "auto_response": dict(sorted(auto.items()))}
 
 
 class GroupPolicyService:

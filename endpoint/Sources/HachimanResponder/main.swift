@@ -54,6 +54,9 @@ let handler = PrivilegedRequestHandler(component: .responder, gate: gate, now: {
         return PrivilegedResult("quarantined (\(rec.sizeBytes) bytes)")
     case .collectProcesses:
         return PrivilegedResult("process list collected", output: ProcessInventory.collect())
+    case .containExecutable(let sha, let quarantine):
+        let out = Containment(vault: vault).contain(sha256: sha, quarantine: quarantine, commandID: cmd.id)
+        return PrivilegedResult("killed \(out.killed.count) process(es), quarantined \(out.quarantined.count) file(s)", output: out.json)
     case .shellOpen(let sessionID, let maxSeconds):
         guard ShellOptIn().isAllowed else { throw ResponseFailure.notOptedIn }
         guard let t = try trust.load(), let stored = try? credentials.load(), stored.deviceID == t.deviceID,

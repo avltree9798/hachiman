@@ -46,7 +46,7 @@ describe("Policies", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save policy" }));
     await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
     expect(calls.find((c) => c.method === "PUT")!.body).toEqual({
-      settings: { disabled_rules: ["DEV-002"], severity_overrides: { "EXEC-003": "critical" }, allow_live_shell: true, blocked_domains: [], blocked_ips: [] }, expected_version: 2,
+      settings: { disabled_rules: ["DEV-002"], severity_overrides: { "EXEC-003": "critical" }, allow_live_shell: true, blocked_domains: [], blocked_ips: [], auto_response: {} }, expected_version: 2,
     });
     expect(await screen.findByText(/Saved version 3/)).toBeInTheDocument();
   });

@@ -13,6 +13,7 @@ public enum PersistenceDiff {
         if let l = i.label { p["label"] = .string(l) }
         if let e = i.executablePath { p["executable_path"] = .string(e) }
         if let t = i.teamID { p["team_id"] = .string(t) }
+        if let h = i.executableSHA256 { p["executable_sha256"] = .string(h) }
         return ["kind": .string(kind), "occurred_at": .string(UTCTimestamp.format(micros: nowMicros)), "persistence": .object(p)]
     }
 

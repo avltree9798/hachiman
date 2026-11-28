@@ -28,6 +28,8 @@ struct PersistenceInventoryTests {
         #expect(by["com.example.apple"]?.signatureStatus == "apple")
         #expect(by["com.example.unsigned"]?.signatureStatus == "unsigned")
         #expect(by["com.example.unsigned"]?.executablePath == unsigned.path)
+        #expect(by["com.example.unsigned"]?.executableSHA256?.count == 64)  // hashed, so it can be contained by hash
+        #expect(by["com.example.missing"]?.executableSHA256 == nil)
         #expect(by["com.example.missing"]?.signatureStatus == "missing")
         #expect(items.allSatisfy { $0.type == "launch_agent" && $0.plistSHA256.count == 64 })
     }

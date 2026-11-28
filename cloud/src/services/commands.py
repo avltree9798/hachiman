@@ -74,6 +74,13 @@ def validate_params(action: Any, params: Any) -> dict[str, Any]:
         if not isinstance(sha, str) or not SHA256_RE.match(sha):
             raise schema_error("sha256 must be 64 lowercase hex characters")
         return {"path": path, "sha256": sha}
+    if action == "contain_executable":
+        if set(params) != {"sha256", "quarantine"} or not isinstance(params["quarantine"], bool):
+            raise schema_error("contain_executable needs sha256 and quarantine (true/false)")
+        sha = params["sha256"]
+        if not isinstance(sha, str) or not SHA256_RE.match(sha):
+            raise schema_error("sha256 must be 64 lowercase hex characters")
+        return {"sha256": sha, "quarantine": params["quarantine"]}
     if action == "shell_open":
         if set(params) != {"session_id", "max_seconds"} or not is_uuid(params["session_id"]):
             raise schema_error("shell_open needs session_id and max_seconds")
@@ -149,6 +156,17 @@ class CommandService:
         async with self.db.atomic():
             await self.db.insert("device_commands", row)
             await audit.record(self.db, actor_type="human", actor_id=actor_id, action="action.issue", target_id=device_id,
+                               outcome="success", request_id=request_id, created_at=row["created_at"],
+                               detail=json.dumps({"command": row["id"], "action": action, "params": params})[:512])
+        return self._view(row)
+
+    async def issue_automated(self, device_id: str, action: str, params: dict[str, Any], *, reason: str, request_id: str) -> dict[str, Any]:
+        """Issued by policy automation (no human session); signed and audited like any other command."""
+        params = validate_params(action, params)
+        row = self._row(device_id, action, params, reason[:256], "automation", None)
+        async with self.db.atomic():
+            await self.db.insert("device_commands", row)
+            await audit.record(self.db, actor_type="system", actor_id="automation", action="action.auto_issue", target_id=device_id,
                                outcome="success", request_id=request_id, created_at=row["created_at"],
                                detail=json.dumps({"command": row["id"], "action": action, "params": params})[:512])
         return self._view(row)

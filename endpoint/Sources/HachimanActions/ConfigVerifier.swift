@@ -22,7 +22,8 @@ public struct VerifiedConfig: Sendable, Equatable, Codable {
 public struct ConfigVerifier: Sendable {
     static let payloadKeys: Set<String> = ["v", "type", "deployment_id", "device_id", "scope", "version", "settings", "issued_at", "not_after"]
     static let severities: Set<String> = ["informational", "low", "medium", "high", "critical"]
-    static let settingKeys: Set<String> = ["disabled_rules", "severity_overrides", "allow_live_shell", "blocked_domains", "blocked_ips"]
+    static let settingKeys: Set<String> = ["disabled_rules", "severity_overrides", "allow_live_shell", "blocked_domains", "blocked_ips", "auto_response"]
+    static let autoResponses: Set<String> = ["contain", "contain_and_quarantine"]
 
     public let pin: PinnedActionKey
     public let deviceID: String
@@ -57,7 +58,9 @@ public struct ConfigVerifier: Sendable {
             let overrides = s["severity_overrides"]?.objectValue, overrides.count <= 512,
             case .bool(let shell)? = s["allow_live_shell"],
             let domainList = s["blocked_domains"]?.arrayValue, domainList.count <= 1000,
-            let ipList = s["blocked_ips"]?.arrayValue, ipList.count <= 1000
+            let ipList = s["blocked_ips"]?.arrayValue, ipList.count <= 1000,
+            let auto = s["auto_response"]?.objectValue, auto.count <= 512,
+            auto.allSatisfy({ Self.isRuleID($0.key) && ($0.value.stringValue.map(Self.autoResponses.contains) ?? false) })
         else { throw CommandRejection.malformed }
         let domains = domainList.compactMap(\.stringValue).filter { $0.utf8.count <= 253 }
         let ips = ipList.compactMap(\.stringValue).filter { $0.utf8.count <= 45 }

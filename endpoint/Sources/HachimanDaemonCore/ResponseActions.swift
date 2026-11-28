@@ -25,6 +25,7 @@ public protocol SensorResponding: Sendable {
     func kill(_ ctx: ActionContext) async throws
     func quarantine(_ ctx: ActionContext) async throws
     func collectProcesses(_ ctx: ActionContext) async throws -> JSONValue
+    func contain(_ ctx: ActionContext) async throws -> JSONValue
 }
 
 /// Live shell: the root shell helper re-verifies the command and enforces the local opt-in.
@@ -54,6 +55,7 @@ public struct UnavailableResponder: SensorResponding {
     public func kill(_ ctx: ActionContext) async throws { throw ResponseError.unavailable("sensor_unavailable") }
     public func quarantine(_ ctx: ActionContext) async throws { throw ResponseError.unavailable("sensor_unavailable") }
     public func collectProcesses(_ ctx: ActionContext) async throws -> JSONValue { throw ResponseError.unavailable("sensor_unavailable") }
+    public func contain(_ ctx: ActionContext) async throws -> JSONValue { throw ResponseError.unavailable("sensor_unavailable") }
 }
 
 /// Verifies and runs signed console commands, at most once each.
@@ -154,6 +156,9 @@ public actor CommandExecutor {
             case .collectProcesses:
                 let out = try await responder.collectProcesses(ctx)
                 return ("succeeded", nil, out)
+            case .containExecutable:
+                let out = try await responder.contain(ctx)
+                return ("succeeded", nil, out)
             case .shellOpen:
                 guard await shellAllowed() else { return ("rejected", "shell_not_allowed_by_policy", nil) }
                 try await shell.open(ctx)
@@ -225,6 +230,7 @@ public final class PrivilegedComponentClient: IsolationControlling, SensorRespon
     public func quarantine(_ ctx: ActionContext) async throws { _ = try await send(ctx) }
     public func open(_ ctx: ActionContext) async throws { _ = try await send(ctx) }
     public func collectProcesses(_ ctx: ActionContext) async throws -> JSONValue { try await send(ctx) ?? .null }
+    public func contain(_ ctx: ActionContext) async throws -> JSONValue { try await send(ctx) ?? .null }
 
     @discardableResult
     func send(_ ctx: ActionContext) async throws -> JSONValue? {

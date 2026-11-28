@@ -18,7 +18,7 @@ def stale_human(sub, minutes_ago=30):
 
 async def allow_shell(app):
     st, _, _ = await call(app, "PUT", "/api/v1/group-policies/default", token=human("boss"),
-                          body={"settings": {"disabled_rules": [], "severity_overrides": {}, "allow_live_shell": True, "blocked_domains": [], "blocked_ips": []}, "expected_version": 0})
+                          body={"settings": {"disabled_rules": [], "severity_overrides": {}, "allow_live_shell": True, "blocked_domains": [], "blocked_ips": [], "auto_response": {}}, "expected_version": 0})
     assert st == 200
 
 

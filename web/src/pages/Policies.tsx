@@ -11,7 +11,7 @@ import { relative } from "../lib/format";
 import { ContentHistory } from "./Simple";
 
 const SEVERITIES: Severity[] = ["informational", "low", "medium", "high", "critical"];
-const EMPTY: PolicySettings = { disabled_rules: [], severity_overrides: {}, allow_live_shell: false, blocked_domains: [], blocked_ips: [] };
+const EMPTY: PolicySettings = { disabled_rules: [], severity_overrides: {}, allow_live_shell: false, blocked_domains: [], blocked_ips: [], auto_response: {} };
 const lines = (text: string) => [...new Set(text.split("\n").map((l) => l.trim().toLowerCase()).filter(Boolean))];
 
 function PolicyEditor({ policy, rules, isAdmin, onSaved }: {
@@ -62,7 +62,7 @@ function PolicyEditor({ policy, rules, isAdmin, onSaved }: {
           : "Applies to this group's devices and replaces the default policy for them."}
         actions={<span className="text-xs text-muted">version {policy.version}{policy.updated_at ? ` · ${relative(policy.updated_at)}` : ""}</span>} />
       <Table label={`Rules in ${policy.name}`}>
-        <thead><tr><Th>On</Th><Th>Rule</Th><Th>Severity</Th></tr></thead>
+        <thead><tr><Th>On</Th><Th>Rule</Th><Th>Severity</Th><Th>Automatic response</Th></tr></thead>
         <tbody>
           {rules.map((r) => (
             <Tr key={r.id}>
@@ -82,6 +82,19 @@ function PolicyEditor({ policy, rules, isAdmin, onSaved }: {
                     {SEVERITIES.map((s) => <option key={s} value={s}>{s}</option>)}
                   </select>
                 ) : <SeverityBadge severity={draft.severity_overrides[r.id] ?? r.severity} />}
+              </Td>
+              <Td className="whitespace-nowrap">
+                <select aria-label={`${r.id} automatic response`} disabled={!isAdmin} value={draft.auto_response?.[r.id] ?? ""}
+                  onChange={(e) => {
+                    const a = { ...(draft.auto_response ?? {}) };
+                    if (e.target.value) a[r.id] = e.target.value as "contain" | "contain_and_quarantine"; else delete a[r.id];
+                    setDraft({ ...draft, auto_response: a });
+                  }}
+                  className="select h-7 rounded-md border border-line bg-surface pl-2 pr-7 text-xs text-ink focus:border-accent">
+                  <option value="">None</option>
+                  <option value="contain">Kill processes</option>
+                  <option value="contain_and_quarantine">Kill + quarantine file</option>
+                </select>
               </Td>
             </Tr>
           ))}

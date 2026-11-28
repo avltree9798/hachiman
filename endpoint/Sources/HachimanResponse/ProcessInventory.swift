@@ -65,7 +65,7 @@ public enum ProcessInventory {
         ]
     }
 
-    static func signingInfo(_ pid: pid_t) -> (team: String?, identifier: String?, platform: Bool) {
+    public static func signingInfo(_ pid: pid_t) -> (team: String?, identifier: String?, platform: Bool) {
         var code: SecCode?
         guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: NSNumber(value: pid)] as CFDictionary, [], &code) == errSecSuccess,
             let code else { return (nil, nil, false) }

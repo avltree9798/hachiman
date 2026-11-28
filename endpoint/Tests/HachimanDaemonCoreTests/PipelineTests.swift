@@ -154,3 +154,28 @@ struct LocalIngestTests {
         #expect(try store.counter("events_decode_rejected") == 2)
     }
 }
+
+@Suite("Alerts carry the executable hash for response")
+struct AlertTargetHashTests {
+    @Test func persistenceAlertCarriesTheExecutableHash() async throws {
+        let (p, store) = try makePipeline()
+        let sha = String(repeating: "c", count: 64)
+        let ev: JSONValue = ["kind": "persistence.add", "occurred_at": "2026-11-27T10:00:00.000000Z",
+                             "persistence": ["type": "launch_agent", "label": "com.evil", "executable_path": "/Users/dev/evil",
+                                             "executable_signature_status": "unsigned", "executable_sha256": .string(sha), "source": "snapshot"]]
+        try await p.ingestLocal([ev], source: "snapshot", nowMicros: now)
+        let msg = try #require(try store.outboxMessages(state: .pending).first)
+        let alert = try StrictJSON.parse(Data(msg.payload.utf8))
+        #expect(alert["target_sha256"] == .string(sha))
+    }
+
+    @Test func alertsWithoutAHashOmitTheField() async throws {
+        let (p, store) = try makePipeline()
+        let ev: JSONValue = ["kind": "persistence.add", "occurred_at": "2026-11-27T10:00:00.000000Z",
+                             "persistence": ["type": "launch_agent", "label": "com.evil", "executable_path": "/private/tmp/x",
+                                             "executable_signature_status": "unsigned", "source": "snapshot"]]
+        try await p.ingestLocal([ev], source: "snapshot", nowMicros: now)
+        let msg = try #require(try store.outboxMessages(state: .pending).first)
+        #expect(try StrictJSON.parse(Data(msg.payload.utf8))["target_sha256"] == nil)
+    }
+}

@@ -254,6 +254,17 @@ public final class LocalStore: Sendable {
             ]),
         ]
         if let primary, typedIOCPrefixes.contains(where: primary.hasPrefix) { alert["ioc"] = .string(primary) }
+        // The executable involved (process or persistence item), so the console can
+        // contain it by hash. A content hash only; no path or user data.
+        // Read from the match's own evidence snapshot: rules run before the event row is stored.
+        if let payload = try String.fetchOne(db, sql: "SELECT snapshot FROM alert_evidence WHERE alert_id = ? ORDER BY rowid DESC LIMIT 1",
+                                             arguments: [alertID]),
+            let ev = try? StrictJSON.parse(Data(payload.utf8)),
+            let sha = (ev.resolve("process.sha256") ?? ev.resolve("persistence.executable_sha256"))?.stringValue,
+            sha.utf8.count == 64, sha.utf8.allSatisfy({ (0x30...0x39).contains($0) || (0x61...0x66).contains($0) })
+        {
+            alert["target_sha256"] = .string(sha)
+        }
         let json = JSONValue.object(alert)
         let payload = json.canonicalString
         let digest = Digests.sha256Hex(json.canonicalData())

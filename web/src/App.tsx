@@ -61,7 +61,7 @@ export function App() {
         <>
           {route === "overview" && <Overview />}
           {route === "alerts" && <Alerts onOpen={(id) => { window.location.hash = `/alert/${id}`; }} />}
-          {route.startsWith("alert/") && <AlertDetail id={route.slice(6)} canWrite={canWrite} />}
+          {route.startsWith("alert/") && <AlertDetail id={route.slice(6)} canWrite={canWrite} isAdmin={me.role === "admin"} />}
           {route === "incidents" && <Incidents />}
           {route === "devices" && <Devices key={window.location.hash} isAdmin={me.role === "admin"} initialGroup={routeQuery().get("group") ?? ""} />}
           {route === "groups" && <Groups isAdmin={me.role === "admin"} />}

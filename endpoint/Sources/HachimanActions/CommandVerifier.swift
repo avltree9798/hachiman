@@ -44,6 +44,7 @@ public enum ResponseAction: Sendable, Equatable {
     case collectProcesses
     case collectSoftware
     case collectNetwork
+    case containExecutable(sha256: String, quarantine: Bool)
 
     public var name: String {
         switch self {
@@ -56,6 +57,7 @@ public enum ResponseAction: Sendable, Equatable {
         case .collectProcesses: "collect_processes"
         case .collectSoftware: "collect_software"
         case .collectNetwork: "collect_network"
+        case .containExecutable: "contain_executable"
         }
     }
 }
@@ -111,6 +113,11 @@ public enum ActionValidation {
                 isSafeQuarantinePath(path), isSHA256(sha)
             else { throw CommandRejection.invalidParams }
             return .quarantineFile(path: path, sha256: sha)
+        case "contain_executable":
+            guard Set(params.keys) == ["sha256", "quarantine"], let sha = params["sha256"]?.stringValue, isSHA256(sha),
+                case .bool(let q)? = params["quarantine"]
+            else { throw CommandRejection.invalidParams }
+            return .containExecutable(sha256: sha, quarantine: q)
         case "shell_open":
             guard Set(params.keys) == ["session_id", "max_seconds"], let sid = params["session_id"]?.stringValue, isUUID(sid),
                 let secs = params["max_seconds"]?.intValue, (60...1800).contains(secs)

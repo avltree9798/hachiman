@@ -8,7 +8,7 @@ import { Card, CardBody, CardHeader } from "./Card";
 import { EmptyState } from "./States";
 
 export const ACTION_LABELS: Record<ActionName, string> = {
-  collect_diagnostics: "Collect diagnostics", collect_processes: "Process list", collect_software: "Software inventory", collect_network: "Recent connections", isolate: "Isolate from network", release: "Release from isolation",
+  collect_diagnostics: "Collect diagnostics", collect_processes: "Process list", collect_software: "Software inventory", collect_network: "Recent connections", contain_executable: "Contain executable", isolate: "Isolate from network", release: "Release from isolation",
   kill_process: "Kill process", quarantine_file: "Quarantine file",
 };
 const STATUS: Record<ActionStatus, [string, Tone]> = {

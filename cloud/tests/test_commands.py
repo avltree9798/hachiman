@@ -96,6 +96,7 @@ async def test_public_key_endpoint_matches_signer(app):
     ("collect_diagnostics", {}), ("isolate", {}), ("release", {}), ("collect_processes", {}), ("collect_software", {}), ("collect_network", {}),
     ("kill_process", {"pid": 4242, "start_time": 1764331200000000}),
     ("quarantine_file", {"path": "/Users/a/Downloads/evil.dmg", "sha256": "ab" * 32}),
+    ("contain_executable", {"sha256": "ab" * 32, "quarantine": True}),
 ])
 async def test_valid_actions(app, action, params):
     dev = await enrol(app)
@@ -111,6 +112,8 @@ async def test_valid_actions(app, action, params):
     ("quarantine_file", {"path": "relative/x", "sha256": "ab" * 32}), ("quarantine_file", {"path": "/a/../etc/passwd", "sha256": "ab" * 32}),
     ("quarantine_file", {"path": "/a\x00b", "sha256": "ab" * 32}), ("quarantine_file", {"path": "/a", "sha256": "AB" * 32}),
     ("quarantine_file", {"path": "/" + "a" * 1024, "sha256": "ab" * 32}), ("quarantine_file", {"path": "/System/Library/x", "sha256": "ab" * 32}),
+    ("contain_executable", {"sha256": "ab" * 32}), ("contain_executable", {"sha256": "AB" * 32, "quarantine": True}),
+    ("contain_executable", {"sha256": "ab" * 32, "quarantine": "yes"}),
 ])
 async def test_invalid_actions_are_rejected(app, action, params):
     dev = await enrol(app)

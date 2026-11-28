@@ -52,7 +52,7 @@ ALERT_REQUIRED = {
     "evidence",
     "source_revision",
 }
-ALERT_OPTIONAL = {"ioc"}
+ALERT_OPTIONAL = {"ioc", "target_sha256"}
 FDA_MAX_VALIDITY = 300
 LIVENESS_LIMIT = timedelta(minutes=32)  # 2 × 15 min heartbeat + 2 min jitter (REQ-CLD-024)
 PROTECTION = {"protected", "degraded", "unprotected", "unknown"}
@@ -102,6 +102,8 @@ def validate_alert(a: Any) -> dict[str, Any]:
         raise schema_error("evidence exceeds 8 KiB")
     if "ioc" in a and a["ioc"] is not None:
         bounded_str(a["ioc"], "ioc", 260, pattern=IOC_RE)
+    if "target_sha256" in a and (not isinstance(a["target_sha256"], str) or not HEX64.match(a["target_sha256"])):
+        raise schema_error("target_sha256 must be 64 lowercase hex characters")
     return {"evidence_json": evidence, "first": first, "last": last}
 
 
@@ -139,7 +141,9 @@ def derive_status(device: dict[str, Any], *, now: str) -> dict[str, Any]:
 
 
 class IngestionService:
-    def __init__(self, db: Database, clock: Clock, *, max_batch: int = 8) -> None:
+    def __init__(self, db: Database, clock: Clock, *, max_batch: int = 8, on_new_alert=None) -> None:
+        # Called once per newly created alert (never for later revisions); used for automatic response.
+        self.on_new_alert = on_new_alert
         if not 1 <= max_batch <= ABSOLUTE_MAX_BATCH:
             raise ValueError("max_batch must be 1..25")
         self.db = db
@@ -222,6 +226,7 @@ class IngestionService:
                         "summary": a["summary"],
                         "evidence_json": checked["evidence_json"],
                         "ioc": a.get("ioc"),
+                        "target_sha256": a.get("target_sha256"),
                         "source_revision": a["source_revision"],
                         "cloud_created_at": now,
                         "cloud_created_day": day,
@@ -256,6 +261,8 @@ class IngestionService:
             if existing is None:
                 return rejected("persistence_failed", retryable=True)
             return await self._classify_existing(device, mid, existing, digest, request_id)
+        if prior is None and self.on_new_alert is not None:
+            await self.on_new_alert(device, a, request_id)
         return {"message_id": mid, "status": "accepted", "alert_id": a["alert_id"]}
 
     async def _receipt(self, device_id: str, mid: str) -> dict[str, Any] | None:

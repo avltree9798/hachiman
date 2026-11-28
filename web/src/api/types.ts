@@ -17,7 +17,7 @@ export interface DeviceDetailData extends Device {
   recent_alerts: { id: string; rule_id: string; reported_severity: Severity; status: AlertStatus; summary: string; count: number; cloud_created_at: string }[];
 }
 export interface Note { id: string; author_id: string; text: string; created_at: string }
-export interface AlertDetailData extends AlertSummary { evidence: unknown; evidence_scope: string; notes: Note[] }
+export interface AlertDetailData extends AlertSummary { evidence: unknown; evidence_scope: string; notes: Note[]; target_sha256?: string | null }
 
 export interface Device {
   id: string; label: string | null; platform: Platform; os_version: string | null; agent_version: string | null; status: string;
@@ -27,7 +27,7 @@ export interface Device {
   receipt_age_seconds: number | null; reason: string | null; group?: GroupRef | null;
   integrity_state?: "verified" | "unverified" | "failed" | null; integrity_reason?: string | null;
 }
-export type ActionName = "collect_diagnostics" | "collect_processes" | "collect_software" | "collect_network" | "isolate" | "release" | "kill_process" | "quarantine_file";
+export type ActionName = "collect_diagnostics" | "collect_processes" | "collect_software" | "collect_network" | "contain_executable" | "isolate" | "release" | "kill_process" | "quarantine_file";
 export type ActionStatus = "pending" | "delivered" | "succeeded" | "failed" | "rejected" | "cancelled" | "expired";
 export interface ActionRecord {
   id: string; device_id: string; group_id: string | null; action: ActionName; params: Record<string, unknown>; reason: string | null;
@@ -37,6 +37,7 @@ export interface ActionRecord {
 export interface RuleInfo { id: string; title: string; description: string; severity: Severity; confidence: string; platforms: string[]; attack: string[] }
 export interface PolicySettings {
   disabled_rules: string[]; severity_overrides: Record<string, Severity>; allow_live_shell: boolean; blocked_domains: string[]; blocked_ips: string[];
+  auto_response: Record<string, "contain" | "contain_and_quarantine">;
 }
 export interface GroupPolicy { scope: string; name: string; settings: PolicySettings; version: number; updated_at: string | null }
 export interface ShellSessionInfo {

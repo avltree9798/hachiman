@@ -10,7 +10,8 @@ import { EmptyState, ErrorState, Skeleton } from "../components/States";
 import { Mono } from "../components/Table";
 import { relative, shortTime } from "../lib/format";
 
-export function AlertDetail({ id, canWrite }: { id: string; canWrite: boolean }) {
+export function AlertDetail({ id, canWrite, isAdmin = false }: { id: string; canWrite: boolean; isAdmin?: boolean }) {
+  const [notice, setNotice] = useState<string | null>(null);
   const [alert, setAlert] = useState<AlertDetailData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -37,12 +38,23 @@ export function AlertDetail({ id, canWrite }: { id: string; canWrite: boolean })
     return <><PageHeader title="Alert" back={back} /><Page><ErrorState error={error} onRetry={() => void load()} />{!error && <Card><Skeleton label="Loading alert" /></Card>}</Page></>;
   }
 
-  const actions = canWrite && (
+  const contain = async () => {
+    if (!alert?.target_sha256) return;
+    if (!confirm("Kill every process running this executable on the Mac and quarantine the file? Apple system binaries are never touched.")) return;
+    setBusy(true);
+    try {
+      await api.issueAction(alert.device_id, { action: "contain_executable", params: { sha256: alert.target_sha256, quarantine: true } });
+      setNotice("Containment sent. The result appears under Response actions on the device's page.");
+    } catch (e) { setError(e instanceof ApiError ? e.message : "Couldn't send containment."); } finally { setBusy(false); }
+  };
+  const canContain = isAdmin && alert.platform === "macos" && !!alert.target_sha256;
+  const actions = (canWrite || canContain) && (
     <>
-      {alert.status === "open" && <Button disabled={busy} onClick={() => void transition("acknowledged")}>Acknowledge</Button>}
-      {alert.status !== "resolved" && <Button disabled={busy} variant="primary" onClick={() => void transition("resolved", "resolved by analyst")}>Resolve</Button>}
-      {alert.status !== "false_positive" && <Button disabled={busy} variant="ghost" onClick={() => void transition("false_positive", "false positive")}>False positive</Button>}
-      {(alert.status === "resolved" || alert.status === "false_positive") && <Button disabled={busy} onClick={() => void transition("open", "reopened by analyst")}>Reopen</Button>}
+      {canContain && <Button disabled={busy} variant="danger" onClick={() => void contain()}>Contain executable</Button>}
+      {canWrite && alert.status === "open" && <Button disabled={busy} onClick={() => void transition("acknowledged")}>Acknowledge</Button>}
+      {canWrite && alert.status !== "resolved" && <Button disabled={busy} variant="primary" onClick={() => void transition("resolved", "resolved by analyst")}>Resolve</Button>}
+      {canWrite && alert.status !== "false_positive" && <Button disabled={busy} variant="ghost" onClick={() => void transition("false_positive", "false positive")}>False positive</Button>}
+      {canWrite && (alert.status === "resolved" || alert.status === "false_positive") && <Button disabled={busy} onClick={() => void transition("open", "reopened by analyst")}>Reopen</Button>}
     </>
   );
 
@@ -52,6 +64,7 @@ export function AlertDetail({ id, canWrite }: { id: string; canWrite: boolean })
         description={<span className="inline-flex flex-wrap items-center gap-2"><SeverityBadge severity={alert.reported_severity} /><AlertStatusBadge status={alert.status} /><Badge>confidence {alert.confidence}</Badge><Mono>{alert.rule_id} v{alert.rule_version}</Mono></span>} />
       <Page>
         <ErrorState error={error} />
+        {notice && <p role="status" className="rounded-md border border-line bg-surface px-3 py-2 text-sm">{notice} <a className="underline" href={`#/device/${alert.device_id}`}>Open device</a></p>}
         <div className="grid gap-3 lg:grid-cols-3">
           <div className="space-y-3 lg:col-span-2">
             <Card>
@@ -94,7 +107,8 @@ export function AlertDetail({ id, canWrite }: { id: string; canWrite: boolean })
                 ["Last seen", shortTime(alert.last_seen_at)],
                 ["Received", shortTime(alert.cloud_created_at)],
                 ["Platform", alert.platform === "ios" ? "iOS" : "macOS"],
-                ["Device", <Mono>{alert.device_id.slice(0, 8)}</Mono>],
+                ["Device", <a href={`#/device/${alert.device_id}`} className="hover:underline"><Mono>{alert.device_id.slice(0, 8)}</Mono></a>],
+                ...(alert.target_sha256 ? [["Executable SHA-256", <Mono title={alert.target_sha256}>{alert.target_sha256.slice(0, 16)}…</Mono>] as const] : []),
                 ["Alert ID", <Mono title={alert.id}>{alert.id.slice(0, 8)}</Mono>],
               ] as const).map(([k, v]) => (
                 <div key={k} className="flex justify-between gap-3 px-4 py-2"><dt className="text-muted">{k}</dt><dd className="text-right">{v}</dd></div>

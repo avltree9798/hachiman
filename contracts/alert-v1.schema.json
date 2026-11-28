@@ -1,22 +1,86 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://hachiman.dev/contracts/alert-v1.schema.json",
-  "title": "Device → cloud redacted alert snapshot v1 (REQ-CLD-010/018, DET-EXEC-003)",
+  "title": "Device \u2192 cloud redacted alert snapshot v1 (REQ-CLD-010/018, DET-EXEC-003)",
   "type": "object",
-  "required": ["alert_id", "rule_id", "rule_version", "severity", "confidence", "first_seen_at", "last_seen_at", "count", "summary", "evidence", "source_revision"],
+  "required": [
+    "alert_id",
+    "rule_id",
+    "rule_version",
+    "severity",
+    "confidence",
+    "first_seen_at",
+    "last_seen_at",
+    "count",
+    "summary",
+    "evidence",
+    "source_revision"
+  ],
   "additionalProperties": false,
   "properties": {
-    "alert_id": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"},
-    "rule_id": {"type": "string", "pattern": "^[A-Z][A-Z0-9]{1,15}-[0-9]{3}$"},
-    "rule_version": {"type": "integer", "minimum": 1},
-    "severity": {"enum": ["informational", "low", "medium", "high", "critical"]},
-    "confidence": {"enum": ["low", "medium", "high"]},
-    "first_seen_at": {"type": "string"},
-    "last_seen_at": {"type": "string"},
-    "count": {"type": "integer", "minimum": 1, "description": "Cumulative occurrence count, never a delta"},
-    "summary": {"type": "string", "maxLength": 512},
-    "evidence": {"type": "object", "description": "Bounded (≤ 8 KiB canonical), redacted; no file contents, argv, env or prompts"},
-    "ioc": {"type": ["string", "null"], "pattern": "^(sha256:[0-9a-f]{64}|cdhash:[0-9a-f]{40}|domain:[a-z0-9.-]+)$"},
-    "source_revision": {"type": "integer", "minimum": 1, "description": "Monotonic per alert"}
+    "alert_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "rule_id": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9]{1,15}-[0-9]{3}$"
+    },
+    "rule_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "severity": {
+      "enum": [
+        "informational",
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ]
+    },
+    "confidence": {
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "first_seen_at": {
+      "type": "string"
+    },
+    "last_seen_at": {
+      "type": "string"
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Cumulative occurrence count, never a delta"
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 512
+    },
+    "evidence": {
+      "type": "object",
+      "description": "Bounded (\u2264 8 KiB canonical), redacted; no file contents, argv, env or prompts"
+    },
+    "ioc": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^(sha256:[0-9a-f]{64}|cdhash:[0-9a-f]{40}|domain:[a-z0-9.-]+)$"
+    },
+    "source_revision": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Monotonic per alert"
+    },
+    "target_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 of the executable the alert concerns (process or persistence item), for containment by hash."
+    }
   }
 }

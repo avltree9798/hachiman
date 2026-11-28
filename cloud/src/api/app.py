@@ -285,7 +285,24 @@ async def attest_key(app: App, ctx: Ctx) -> Response:
 
 @route("POST", "/device/alerts/batch", "device")
 async def alerts_batch(app: App, ctx: Ctx) -> Response:
-    out = await IngestionService(ctx.db, app.clock, max_batch=app.config.max_batch).ingest_alerts(ctx.actor["device"], ctx.body(), request_id=ctx.request_id)
+    async def auto_respond(device: dict[str, Any], alert: dict[str, Any], request_id: str) -> None:
+        # Policy-driven containment: the same signed command an admin would send.
+        sha = alert.get("target_sha256")
+        if device["platform"] != "macos" or not sha:
+            return
+        payload = await GroupPolicyService(ctx.db, app.clock).effective_payload(device, deployment_id=app.config.deployment_id)
+        mode = payload["settings"].get("auto_response", {}).get(alert["rule_id"])
+        if mode not in ("contain", "contain_and_quarantine"):
+            return
+        try:
+            commands = app.commands(ctx)
+        except ApiError:
+            return  # no signing key: automation can't act (the alert still stands)
+        await commands.issue_automated(device["id"], "contain_executable", {"sha256": sha, "quarantine": mode == "contain_and_quarantine"},
+                                       reason=f"automatic response to {alert['rule_id']}", request_id=request_id)
+
+    out = await IngestionService(ctx.db, app.clock, max_batch=app.config.max_batch, on_new_alert=auto_respond).ingest_alerts(
+        ctx.actor["device"], ctx.body(), request_id=ctx.request_id)
     return ok(ctx, out)
 
 

@@ -83,7 +83,8 @@ public enum UploadSnapshot {
             "signature_status": false, "cdhash": false, "sha256": false, "tool_family": false, "is_platform_binary": false,
         ],
         "target": ["path": true, "action": false, "result": false],
-        "persistence": ["item_type": false, "action": false, "executable_path": true],
+        "persistence": ["item_type": false, "action": false, "executable_path": true, "executable_sha256": false, "label": false,
+                        "executable_signature_status": false, "change": false],
         "security": [:],
     ]
     static let topLevel: Set<String> = ["event_id", "kind", "occurred_at", "platform", "source"]

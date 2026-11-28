@@ -147,7 +147,7 @@ public struct FileQuarantine: Sendable {
         return lstat(path, &now) == 0 && now.st_dev == st.st_dev && now.st_ino == st.st_ino
     }
 
-    static func hash(_ fd: Int32) throws -> String {
+    public static func hash(_ fd: Int32) throws -> String {
         guard lseek(fd, 0, SEEK_SET) == 0 else { throw ResponseFailure.ioError }
         var hasher = SHA256()
         var buf = [UInt8](repeating: 0, count: 1 << 16)
@@ -400,7 +400,8 @@ public struct PrivilegedRequestHandler: Sendable {
     func owns(_ a: ResponseAction) -> Bool {
         switch (component, a) {
         case (.network, .isolate), (.network, .release),
-             (.responder, .killProcess), (.responder, .quarantineFile), (.responder, .shellOpen), (.responder, .collectProcesses): true
+             (.responder, .killProcess), (.responder, .quarantineFile), (.responder, .shellOpen), (.responder, .collectProcesses),
+             (.responder, .containExecutable): true
         default: false
         }
     }
