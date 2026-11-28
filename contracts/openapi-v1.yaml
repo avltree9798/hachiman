@@ -554,6 +554,13 @@ paths:
       responses:
         '200': {description: OK}
         default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /alerts/{id}/related:
+    get:
+      summary: Investigation context (same device +-24h timeline; other devices with the same executable or indicator, 30 days)
+      x-actor: human
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
   /device/unenrol:
     post:
       summary: Local unenrolment: revoke this device's credential (audited)

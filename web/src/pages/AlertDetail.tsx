@@ -3,6 +3,7 @@ import { ApiError, api } from "../api/client";
 import type { AlertDetailData, AlertStatus } from "../api/types";
 import { AlertStatusBadge, Badge, SeverityBadge } from "../components/Badge";
 import { AddException } from "../components/AddException";
+import { ProcessChain, RelatedAlerts } from "../components/Investigation";
 import { Button } from "../components/Button";
 import { Card, CardBody, CardHeader } from "../components/Card";
 import { IconArrowLeft } from "../components/Icons";
@@ -79,6 +80,8 @@ export function AlertDetail({ id, canWrite, isAdmin = false }: { id: string; can
         )}
         <div className="grid gap-3 lg:grid-cols-3">
           <div className="space-y-3 lg:col-span-2">
+            <ProcessChain evidence={alert.evidence} />
+            <RelatedAlerts alertId={alert.id} />
             <Card>
               <CardHeader title="Evidence" description="This is a bounded, redacted excerpt; full evidence remains on the device." />
               <CardBody>

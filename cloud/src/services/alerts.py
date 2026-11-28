@@ -10,9 +10,10 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from common import ApiError, Clock, TIME_RE, bounded_int, is_uuid, new_id, not_found, parse_time, schema_error
+from common import ApiError, Clock, TIME_RE, bounded_int, fmt, is_uuid, new_id, not_found, parse_time, schema_error
 from services.groups import group_filter
 from db import Database
 from repositories import audit
@@ -156,6 +157,35 @@ class AlertService:
         )
         evidence = json.loads(row.pop("evidence_json"))
         return {**row, "evidence": evidence, "evidence_scope": "redacted_excerpt_full_evidence_remains_local", "notes": notes}
+
+    async def related(self, alert_id: str) -> dict[str, Any]:
+        """Investigation context: the same device's alerts within a day either side (timeline),
+        and other devices that alerted on the same executable or indicator in the last 30 days."""
+        if not is_uuid(alert_id):
+            raise not_found()
+        row = await self.db.table("alerts").select("id", "device_id", "cloud_created_at", "target_sha256", "ioc").where("id", alert_id).first()
+        if row is None:
+            raise not_found()
+        cols = ["id", "device_id", "rule_id", "reported_severity", "status", "summary", "count", "first_seen_at", "last_seen_at", "cloud_created_at",
+                "target_sha256"]
+        t = datetime.strptime(row["cloud_created_at"], "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
+        lo, hi = fmt(t - timedelta(days=1)), fmt(t + timedelta(days=1))
+        timeline = list(await self.db.table("alerts").select(*cols).where("device_id", row["device_id"])
+                        .where("cloud_created_at", ">=", lo).where("cloud_created_at", "<=", hi)
+                        .order_by("cloud_created_at", "asc").limit(100).get())
+        elsewhere: list[dict[str, Any]] = []
+        since = fmt(t - timedelta(days=30))
+        for key in ("target_sha256", "ioc"):
+            if row[key]:
+                elsewhere += list(await self.db.table("alerts").select(*cols).where(key, row[key]).where("cloud_created_at", ">=", since)
+                                  .where("device_id", "!=", row["device_id"]).order_by("cloud_created_at", "desc").limit(50).get())
+        seen: set[str] = set()
+        others = [a for a in elsewhere if not (a["id"] in seen or seen.add(a["id"]))]
+        labels = {d["id"]: d["label"] for d in await self.db.table("devices").select("id", "label")
+                  .where_in("id", list({a["device_id"] for a in others})[:90] or ["-"]).get()}
+        for a in others:
+            a["device_label"] = labels.get(a["device_id"])
+        return {"timeline": timeline, "other_devices": others[:50], "devices_affected": len({a["device_id"] for a in others})}
 
     async def update_disposition(self, alert_id: str, body: Any, *, actor_id: str, request_id: str) -> dict[str, Any]:
         if not isinstance(body, dict) or set(body) - {"status", "reason", "expected_version"}:

@@ -163,3 +163,17 @@ async def test_exception_matching_rules(app, clock):
 async def test_exception_validation(app, body):
     st, _, _ = await call(app, "POST", "/api/v1/alert-exceptions", token=human("boss"), body={"reason": "r", **body})
     assert st == 422, body
+
+
+async def test_related_alerts_timeline_and_other_devices(app, clock):
+    a, b = await enrol(app), await enrol(app)
+    first = await upload(app, a)
+    clock.advance(hours=2)
+    second = await upload(app, a, rule="NET-001", sha=None)
+    clock.advance(days=3)
+    await upload(app, a, rule="NET-001", sha=None)  # outside the ±24h window
+    other = await upload(app, b)  # same executable on another Mac
+    st, rel, _ = await call(app, "GET", f"/api/v1/alerts/{first}/related", token=human("boss"))
+    assert st == 200
+    assert [x["id"] for x in rel["timeline"]] == [first, second]
+    assert [x["id"] for x in rel["other_devices"]] == [other] and rel["devices_affected"] == 1

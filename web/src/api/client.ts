@@ -1,4 +1,4 @@
-import type { HuntDetail, HuntRow, HuntType, ShellSessionInfo, GroupPolicy, PolicySettings, RuleInfo, ActionName, ActionRecord, Group, AlertDetailData, AlertStatus, AlertSummary, AuditEntry, Device, DeviceDetailData, Incident, Me, Overview, Page, PolicyRow, ContentListsOverview, AgentRelease, AgentUpdatesOverview, AlertException, ChannelKind, ExceptionMatch, NotificationChannel, Severity } from "./types";
+import type { HuntDetail, HuntRow, HuntType, ShellSessionInfo, GroupPolicy, PolicySettings, RuleInfo, ActionName, ActionRecord, Group, AlertDetailData, AlertStatus, AlertSummary, AuditEntry, Device, DeviceDetailData, Incident, Me, Overview, Page, PolicyRow, ContentListsOverview, AgentRelease, AgentUpdatesOverview, AlertException, ChannelKind, ExceptionMatch, NotificationChannel, RelatedAlerts, Severity } from "./types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -150,6 +150,7 @@ export class ApiClient {
     return this.request<AlertException>("POST", "/alert-exceptions", body);
   }
   deleteException(exceptionId: string) { return Promise.resolve().then(() => this.request("DELETE", `/alert-exceptions/${id(exceptionId)}`)); }
+  relatedAlerts(alertId: string) { return Promise.resolve().then(() => this.request<RelatedAlerts>("GET", `/alerts/${id(alertId)}/related`)); }
   audit(cursor?: string) { return this.request<Page<AuditEntry>>("GET", `/audit${query({ cursor })}`); }
 }
 

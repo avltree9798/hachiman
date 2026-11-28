@@ -382,6 +382,11 @@ async def get_alert(app: App, ctx: Ctx) -> Response:
     return ok(ctx, await AlertService(ctx.db, app.clock).get_alert(ctx.match["id"]))
 
 
+@route("GET", "/alerts/" + UUID + "/related", "human")
+async def related_alerts(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await AlertService(ctx.db, app.clock).related(ctx.match["id"]))
+
+
 @route("PATCH", "/alerts/" + UUID, "human", WRITERS)
 async def patch_alert(app: App, ctx: Ctx) -> Response:
     out = await AlertService(ctx.db, app.clock).update_disposition(ctx.match["id"], ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id)

@@ -89,7 +89,34 @@ public enum UploadSnapshot {
     ]
     static let topLevel: Set<String> = ["event_id", "kind", "occurred_at", "platform", "source"]
 
-    public static func build(from event: JSONValue) -> JSONValue {
+    /// Per parent in the lineage: the same allowlist as `process` (paths redacted).
+    static let lineageFields: [String: Bool] = ["executable_path": true, "signing_id": false, "team_id": false,
+                                                "signature_status": false, "is_platform_binary": false]
+    public static let maxLineage = 5
+
+    /// `lineage`: the process's ancestors, nearest first (the detection pipeline's ancestry chain).
+    public static func build(from event: JSONValue, lineage: [JSONValue] = []) -> JSONValue {
+        var out = buildEvent(event)
+        let parents: [JSONValue] = lineage.prefix(maxLineage).compactMap { p in
+            guard let o = p.objectValue else { return nil }
+            var sec: [String: JSONValue] = [:]
+            for (f, isPath) in lineageFields {
+                switch o[f] {
+                case let .string(s)?: sec[f] = .string(isPath ? Redactor.path(String(s.prefix(1024))) : String(s.prefix(256)))
+                case let v? where v == .bool(true) || v == .bool(false): sec[f] = v
+                default: continue
+                }
+            }
+            return sec.isEmpty ? nil : .object(sec)
+        }
+        if !parents.isEmpty, case .object(var o) = out {
+            o["lineage"] = .array(parents)
+            out = .object(o)
+        }
+        return out
+    }
+
+    static func buildEvent(_ event: JSONValue) -> JSONValue {
         var out: [String: JSONValue] = [:]
         for k in topLevel { if let v = event[k], case .string = v { out[k] = v } }
         for (section, fields) in allowed {

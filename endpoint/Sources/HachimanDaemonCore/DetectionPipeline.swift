@@ -189,7 +189,7 @@ public actor DetectionPipeline {
             guard out.result == .match else { continue }
             matched = true
             let r = engine.rule
-            let snapshot = UploadSnapshot.build(from: event)
+            let snapshot = UploadSnapshot.build(from: event, lineage: ancestry?.chain ?? [])
             _ = try store.recordMatch(
                 MatchRecord(
                     ruleID: r.id, ruleVersion: r.version, severity: severityOverrides[r.id] ?? r.severity, confidence: r.confidence, summary: r.title,

@@ -61,6 +61,19 @@ struct NormalizerTests {
         #expect(snap["process"]?["executable_basename"] == "tool")
     }
 
+    @Test func lineageIsBoundedAllowlistedAndRedacted() {
+        let canary = "CANARY-\(UUID().uuidString)"
+        let parent: JSONValue = ["executable_path": "/Users/alice/bin/loader", "signing_id": "com.loader", "team_id": "ABCDE12345",
+                                 "args": .array([.string(canary)]), "is_platform_binary": false]
+        let event: JSONValue = ["event_id": "e1", "kind": "process.exec", "process": ["executable_path": "/bin/sh"]]
+        let snap = UploadSnapshot.build(from: event, lineage: Array(repeating: parent, count: 9))
+        let lineage = snap["lineage"]?.arrayValue ?? []
+        #expect(lineage.count == UploadSnapshot.maxLineage)
+        #expect(lineage[0]["executable_path"] == "/Users/~/bin/loader" && lineage[0]["signing_id"] == "com.loader")
+        #expect(!snap.canonicalString.contains(canary) && !snap.canonicalString.contains("alice"))
+        #expect(UploadSnapshot.build(from: event)["lineage"] == nil)
+    }
+
     @Test(arguments: [
         ("/Users/alice/x", "/Users/~/x"),
         ("/Users/alice", "/Users/~"),
