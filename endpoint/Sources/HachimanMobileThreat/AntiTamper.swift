@@ -99,6 +99,23 @@ public enum TamperProbe {
         }.filter { !$0.isEmpty }
     }
 
+    /// `/var` is a symlink to `/private/var`: the raw table and the dyld API may spell
+    /// the same file either way, so compare a canonical form.
+    static func canonical(_ p: String) -> String { p.hasPrefix("/private/") ? String(p.dropFirst("/private".count)) : p }
+
+    /// Images in the raw dyld table that the dyld API doesn't report. Our own bundle and
+    /// dyld itself are never counted: hiding tools hide their own libraries, not ours.
+    public static func hiddenImages(raw: [String], api: Set<String>, ownBundle: String?) -> [String] {
+        let apiCanon = Set(api.map(canonical))
+        let own = ownBundle.map { canonical($0).hasSuffix("/") ? canonical($0) : canonical($0) + "/" }
+        return raw.filter { p in
+            let c = canonical(p)
+            if c == "/usr/lib/dyld" { return false }
+            if let own, c.hasPrefix(own) { return false }
+            return !apiCanon.contains(c)
+        }
+    }
+
     static func dyldAPIImagePaths() -> Set<String> {
         Set((0..<_dyld_image_count()).compactMap { _dyld_get_image_name($0).map { String(cString: $0) } })
     }
@@ -108,7 +125,7 @@ public enum TamperProbe {
         for p in paths where hm_raw_access(p) == 0 && access(p, F_OK) != 0 { e.hiddenPaths.append(p) }
         let raw = rawImagePaths()
         let api = dyldAPIImagePaths()
-        if !api.isEmpty { e.hiddenImages = raw.filter { !api.contains($0) } }
+        if !api.isEmpty { e.hiddenImages = hiddenImages(raw: raw, api: api, ownBundle: Bundle.main.bundlePath) }
         e.injectedImages = AntiTamper.injectionImages(raw)
         for f in wrappersChecked where hm_syscall_wrapper_intact(f) == 0 { e.hookedFunctions.append(f) }
         for f in wrappersChecked + originChecked where hm_symbol_in_image(f, "libsystem_kernel.dylib") == 0 { e.interposedFunctions.append(f) }

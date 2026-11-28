@@ -56,11 +56,13 @@ struct HachimanMobileApp: App {
 @MainActor @Observable
 final class ProtectionModel: NSObject, CLLocationManagerDelegate {
     static let safariExtensionID = "uk.co.avltree9798.hachiman.companion.safari"
+    static let adBlockingExtensionID = "uk.co.avltree9798.hachiman.companion.adblock"
 
     var summary = RiskSummary(findings: [])
     var lastScan: Date?
     var scanning = false
     var safariProtectionOn: Bool?
+    var adBlockingOn: Bool?
     var pack: IOCPack?
     var wifiAllowed = false
     private let location = CLLocationManager()
@@ -84,7 +86,9 @@ final class ProtectionModel: NSObject, CLLocationManagerDelegate {
             try? data.write(to: dir.appending(path: "iocs.json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }
         try? await SFContentBlockerManager.reloadContentBlocker(withIdentifier: Self.safariExtensionID)
+        try? await SFContentBlockerManager.reloadContentBlocker(withIdentifier: Self.adBlockingExtensionID)  // picks up a new list after an app update
         safariProtectionOn = (try? await SFContentBlockerManager.stateOfContentBlocker(withIdentifier: Self.safariExtensionID))?.isEnabled
+        adBlockingOn = (try? await SFContentBlockerManager.stateOfContentBlocker(withIdentifier: Self.adBlockingExtensionID))?.isEnabled
     }
 
     func scan() async {
@@ -147,6 +151,9 @@ struct ProtectionView: View {
                     ProtectionRow(title: "Safari web protection", symbol: "safari",
                                   state: model.safariProtectionOn.map { $0 ? .on : .off } ?? .unknown,
                                   help: "Blocks known phishing and malicious sites in Safari. Turn on in Settings › Apps › Safari › Extensions › Hachiman Web Protection.")
+                    ProtectionRow(title: "Ad blocking", symbol: "rectangle.slash",
+                                  state: model.adBlockingOn.map { $0 ? .on : .off } ?? .unknown,
+                                  help: "Hides ads and blocks ad and tracker domains in Safari. Separate from web protection. Turn on in Settings › Apps › Safari › Extensions › Hachiman Ad Blocking. Ads inside YouTube videos can't be blocked by Safari content blockers.")
                     ProtectionRow(title: "SMS link filtering", symbol: "message", state: .setup,
                                   help: "Texts from unknown senders that link to known malicious sites go to Junk. Turn on in Settings › Apps › Messages › Unknown & Spam › SMS Filtering › Hachiman. iOS doesn't let apps read this setting.")
                     ProtectionRow(title: "Network attack checks", symbol: "network.badge.shield.half.filled", state: .on,

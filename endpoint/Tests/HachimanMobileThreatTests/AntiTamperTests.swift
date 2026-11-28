@@ -95,3 +95,27 @@ struct TamperDetectorPositiveTests {
         #expect(hm_raw_access("/nope-\(UUID().uuidString)") == -ENOENT)
     }
 }
+
+@Suite("Hidden-image comparison (regression: own app reported as hidden on iOS)")
+struct HiddenImageComparisonTests {
+    let main = "/private/var/containers/Bundle/Application/ABC/HachimanMobileApp.app/HachimanMobileApp"
+
+    @Test func sameFileSpelledDifferentlyIsNotHidden() {
+        let raw = [main, "/usr/lib/libSystem.B.dylib", "/private/var/containers/Bundle/Application/ABC/HachimanMobileApp.app/Frameworks/x.dylib"]
+        let api: Set<String> = ["/var/containers/Bundle/Application/ABC/HachimanMobileApp.app/HachimanMobileApp", "/usr/lib/libSystem.B.dylib",
+                                "/var/containers/Bundle/Application/ABC/HachimanMobileApp.app/Frameworks/x.dylib"]
+        #expect(TamperProbe.hiddenImages(raw: raw, api: api, ownBundle: "/var/containers/Bundle/Application/ABC/HachimanMobileApp.app").isEmpty)
+    }
+
+    @Test func ourOwnBundleAndDyldAreNeverReported() {
+        let raw = [main, "/usr/lib/dyld"]
+        #expect(TamperProbe.hiddenImages(raw: raw, api: [], ownBundle: "/private/var/containers/Bundle/Application/ABC/HachimanMobileApp.app").isEmpty)
+    }
+
+    @Test func aGenuinelyHiddenTweakIsStillCaught() {
+        let raw = [main, "/var/jb/usr/lib/TweakInject/Shadow.dylib", "/usr/lib/libSystem.B.dylib"]
+        let api: Set<String> = [main, "/usr/lib/libSystem.B.dylib"]
+        #expect(TamperProbe.hiddenImages(raw: raw, api: api, ownBundle: "/private/var/containers/Bundle/Application/ABC/HachimanMobileApp.app")
+                == ["/var/jb/usr/lib/TweakInject/Shadow.dylib"])
+    }
+}

@@ -36,6 +36,7 @@ targets:
         product: HachimanSync
       - target: HachimanShareExtension
       - target: HachimanSafariProtection
+      - target: HachimanAdBlocking
       - target: HachimanSMSProtection
     info:
       path: Apps/Config/HachimanMobileApp-Info.plist
@@ -86,6 +87,23 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: uk.co.avltree9798.hachiman.companion.safari
+  HachimanAdBlocking:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Apps/HachimanAdBlocking
+      - path: Apps/Config/adblock-rules.json
+        buildPhase: resources
+    info:
+      path: Apps/Config/HachimanAdBlocking-Info.plist
+      properties:
+        CFBundleDisplayName: Hachiman Ad Blocking
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.Safari.content-blocker
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ContentBlockerRequestHandler
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: uk.co.avltree9798.hachiman.companion.adblock
   HachimanSMSProtection:
     type: app-extension
     platform: iOS
