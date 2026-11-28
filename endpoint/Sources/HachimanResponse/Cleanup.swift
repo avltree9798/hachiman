@@ -114,16 +114,20 @@ public enum ProcessTree {
     }
 
     /// Kills the process (pid + start time must match) and everything it started.
+    /// The root goes first, so it can't start anything new (or exit on its own once its
+    /// children die); the descendants were captured beforehand by PID + start time, so
+    /// they're still found after launchd adopts them.
     public static func kill(pid: pid_t, startMicros: Int64, responder: ProcessResponder = ProcessResponder()) throws -> (killed: Int, skipped: Int) {
         let nodes = snapshot()
         guard let root = nodes.first(where: { $0.pid == pid }) else { throw ResponseFailure.processNotFound }
         guard root.start == startMicros else { throw ResponseFailure.processMismatch }
-        var killed = 0, skipped = 0
-        for n in descendants(of: root, in: nodes) {
+        let tree = descendants(of: root, in: nodes)
+        try responder.kill(pid: pid, expectedStartMicros: startMicros)
+        var killed = 1, skipped = 0
+        for n in tree {
             do { try responder.kill(pid: n.pid, expectedStartMicros: n.start); killed += 1 } catch { skipped += 1 }  // exited, or protected
         }
-        try responder.kill(pid: pid, expectedStartMicros: startMicros)
-        return (killed + 1, skipped)
+        return (killed, skipped)
     }
 }
 
