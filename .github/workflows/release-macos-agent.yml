@@ -72,7 +72,10 @@ jobs:
           security import "$RUNNER_TEMP/wwdr.cer" -k "$KC" || true
           security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PASS" "$KC" >/dev/null
           security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
-          security find-identity -v -p codesigning "$KC" | grep -q "$TEAM_ID" || { echo "::error::no signing identity for $TEAM_ID in the certificate"; exit 1; }
+          # The display name carries the personal ID, not the team; the build and package steps
+          # verify every binary against "certificate leaf[subject.OU] = $TEAM_ID".
+          security find-identity -v -p codesigning "$KC" | grep -qE '"(Apple Development|Developer ID Application): ' \
+            || { echo "::error::the certificate isn't a valid code-signing identity on this runner"; exit 1; }
 
       - name: Build and sign
         run: HACHIMAN_VERSION="${{ steps.v.outputs.version }}" scripts/build-macos-local.sh "$TEAM_ID"
