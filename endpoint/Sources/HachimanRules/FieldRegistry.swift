@@ -11,7 +11,7 @@ public enum FieldRegistry {
         "process.signing_id": .string, "process.team_id": .string, "process.signing_flags": .int,
         "process.is_platform_binary": .bool, "process.signature_status": .string, "process.cdhash": .string,
         "process.sha256": .string, "process.tool_family": .string, "process.is_newly_observed": .bool,
-        "process.interpreter_family": .string, "context.working_directory": .string,
+        "process.interpreter_family": .string, "process.args_text": .string, "context.working_directory": .string,
         "context.package_ancestry.tool_family": .string, "context.tool_attribution.agent": .string,
         "context.tool_attribution.confidence": .string, "context.mcp_server_identity": .string,
         "target.path": .string, "target.action": .string, "target.result": .string,
@@ -30,7 +30,7 @@ public enum FieldRegistry {
     public static let digestLengths: [String: Int] = ["process.sha256": 64, "process.cdhash": 40]
     public static let iocFields: Set<String> = ["process.sha256", "process.cdhash", "url.hostname"]
     public static let capabilities: Set<String> = [
-        "process.exec", "process.fork", "process.exit", "process.hash_enrichment", "process.ancestry", "file.create",
+        "process.exec", "process.fork", "process.exit", "process.hash_enrichment", "process.ancestry", "process.args", "file.create",
         "file.write", "file.rename", "file.unlink", "persistence.btm", "security.xprotect", "security.gatekeeper",
         "security.tcc", "network.flow", "mobile.posture", "mobile.url_check", "health",
     ]

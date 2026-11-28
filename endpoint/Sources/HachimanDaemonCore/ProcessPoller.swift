@@ -1,0 +1,52 @@
+import Foundation
+import HachimanDomain
+
+/// Turns the responder's new-process reports into `process.exec` events (the shape the
+/// ES sensor produces), so the same rules run, plus `process.args_text` for the
+/// behaviour rules that need a command line. Arguments stay in memory for evaluation:
+/// the pipeline never stores or uploads them.
+public enum ProcessEvents {
+    /// A stable per-instance version from the start time (so parent links survive across polls).
+    static func pidVersion(_ start: Int64) -> Int64 { (start / 1000) & 0x7fff_ffff }
+
+    public static func events(from snapshot: JSONValue) -> [JSONValue] {
+        (snapshot["processes"]?.arrayValue ?? []).compactMap { p in
+            guard let pid = p["pid"]?.intValue, let start = p["start_time"]?.intValue, let path = p["executable_path"]?.stringValue else { return nil }
+            var proc: [String: JSONValue] = [
+                "pid": .int(pid), "pid_version": .int(pidVersion(start)), "start_time": .int(start),
+                "executable_path": .string(path), "executable_basename": .string((path as NSString).lastPathComponent),
+                "is_platform_binary": p["is_platform_binary"] ?? false,
+            ]
+            for k in ["uid", "signing_id", "team_id", "signing_flags"] { if let v = p[k] { proc[k] = v } }
+            if let args = p["args"]?.arrayValue {
+                proc["args_text"] = .string(String(args.compactMap(\.stringValue).joined(separator: " ").prefix(2048)))
+            }
+            var e: [String: JSONValue] = ["kind": "process.exec", "occurred_at": .string(UTCTimestamp.format(micros: start)), "process": .object(proc)]
+            if let ppid = p["ppid"]?.intValue, let ps = p["ppid_start_time"]?.intValue {
+                e["actor"] = ["pid": .int(ppid), "pid_version": .int(pidVersion(ps))]
+            }
+            return .object(e)
+        }
+    }
+}
+
+/// Polls the root responder for new processes every few seconds.
+public actor ProcessPoller {
+    let pipeline: DetectionPipeline
+    let fetch: @Sendable () async -> JSONValue?
+    public private(set) var dropped: Int64 = 0
+
+    public init(pipeline: DetectionPipeline, fetch: @escaping @Sendable () async -> JSONValue?) {
+        self.pipeline = pipeline
+        self.fetch = fetch
+    }
+
+    @discardableResult
+    public func poll(nowMicros: Int64) async -> Int {
+        guard let snap = await fetch() else { return 0 }
+        dropped += snap["dropped"]?.intValue ?? 0
+        let events = ProcessEvents.events(from: snap)
+        if !events.isEmpty { try? await pipeline.ingestLocal(events, source: "poll", nowMicros: nowMicros) }
+        return events.count
+    }
+}

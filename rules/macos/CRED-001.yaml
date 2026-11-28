@@ -1,0 +1,32 @@
+schema_version: 1
+id: CRED-001
+version: 1
+platform: macos
+scope: endpoint
+title: Keychain dumped with the security tool
+description: >-
+  The security command-line tool was run with dump-keychain, which exports
+  keychain items. Info-stealers use it to collect saved passwords and keys.
+severity: high
+severity_rationale: Bulk keychain export is rarely legitimate on an end-user Mac and directly exposes credentials.
+confidence: medium
+false_positives:
+  - An administrator deliberately backing up or migrating a keychain
+required_capabilities: [process.exec, process.args]
+attack: [T1555.001]
+match:
+  all:
+    - field: kind
+      op: eq
+      value: process.exec
+    - field: process.executable_path
+      op: eq
+      value: /usr/bin/security
+    - field: process.args_text
+      op: contains
+      value: dump-keychain
+dedup_window_seconds: 3600
+action: alert
+recommended_next_steps:
+  - Find what started it (process chain) and contain that executable
+  - Rotate passwords and tokens stored in the user's keychain

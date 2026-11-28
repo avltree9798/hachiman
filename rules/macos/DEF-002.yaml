@@ -1,0 +1,35 @@
+schema_version: 1
+id: DEF-002
+version: 1
+platform: macos
+scope: endpoint
+title: Gatekeeper turned off
+description: >-
+  spctl was run to disable Gatekeeper for the whole Mac, allowing apps from
+  anywhere to open without checks.
+severity: high
+severity_rationale: Removes a system-wide protection; rarely needed on managed Macs.
+confidence: high
+false_positives:
+  - An administrator temporarily disabling Gatekeeper for testing
+required_capabilities: [process.exec, process.args]
+attack: [T1562.001]
+match:
+  all:
+    - field: kind
+      op: eq
+      value: process.exec
+    - field: process.executable_path
+      op: eq
+      value: /usr/sbin/spctl
+    - any:
+        - field: process.args_text
+          op: contains
+          value: --master-disable
+        - field: process.args_text
+          op: contains
+          value: --global-disable
+dedup_window_seconds: 3600
+action: alert
+recommended_next_steps:
+  - Turn Gatekeeper back on (sudo spctl --global-enable) and find who disabled it

@@ -28,6 +28,7 @@
     "process.tool_family": "string",
     "process.is_newly_observed": "bool",
     "process.interpreter_family": "string",
+    "process.args_text": "string",
     "context.working_directory": "string",
     "context.package_ancestry.tool_family": "string",
     "context.tool_attribution.agent": "string",

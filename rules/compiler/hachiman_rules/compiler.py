@@ -28,6 +28,7 @@ CAPABILITIES = {
     "process.exit",
     "process.hash_enrichment",
     "process.ancestry",
+    "process.args",
     "file.create",
     "file.write",
     "file.rename",

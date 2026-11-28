@@ -1,0 +1,42 @@
+schema_version: 1
+id: CRED-002
+version: 1
+platform: macos
+scope: endpoint
+title: Keychain password printed by the security tool
+description: >-
+  The security tool read a stored password and printed it in clear text
+  (find-generic-password or find-internet-password with -w).
+severity: medium
+severity_rationale: Prints a secret to a terminal or script; common in stealers, also used by some admin scripts.
+confidence: low
+false_positives:
+  - Shell scripts or developer tools that read an API token from the keychain
+required_capabilities: [process.exec, process.args]
+attack: [T1555.001]
+match:
+  all:
+    - field: kind
+      op: eq
+      value: process.exec
+    - field: process.executable_path
+      op: eq
+      value: /usr/bin/security
+    - any:
+        - field: process.args_text
+          op: contains
+          value: find-generic-password
+        - field: process.args_text
+          op: contains
+          value: find-internet-password
+    - any:
+        - field: process.args_text
+          op: contains
+          value: " -w"
+        - field: process.args_text
+          op: contains
+          value: " -gw"
+dedup_window_seconds: 3600
+action: alert
+recommended_next_steps:
+  - Check which program asked for the password (process chain)

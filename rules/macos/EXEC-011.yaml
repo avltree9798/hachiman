@@ -1,0 +1,30 @@
+schema_version: 1
+id: EXEC-011
+version: 1
+platform: macos
+scope: endpoint
+title: Unsigned program run from Downloads
+description: >-
+  A program without a valid developer signature ran from a Downloads folder.
+  Genuine Mac software is almost always signed; malware delivered as a download
+  often is not.
+severity: medium
+severity_rationale: Strong indicator for malware delivery, but some open-source tools ship unsigned.
+confidence: low
+false_positives:
+  - Open-source command-line tools downloaded unsigned
+required_capabilities: [process.exec]
+attack: [T1204.002]
+match:
+  all:
+    - field: kind
+      op: eq
+      value: process.exec
+    - field: process.signature_status
+      op: in
+      value: [unsigned, adhoc, invalid]
+    - field: process.executable_path
+      op: contains
+      value: /Downloads/
+dedup_window_seconds: 3600
+action: alert

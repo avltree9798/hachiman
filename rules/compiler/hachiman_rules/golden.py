@@ -80,8 +80,10 @@ def build_catalog() -> dict[str, Any]:
     for i, fx in enumerate(src["fixtures"]):
         if len(fx["inputs"]) != len(fx["expected"]):
             raise ValueError(f"fixture {i}: inputs/expected mismatch")
+        # A plain result means single-event evidence; correlation rules spell out
+        # {"result": "match", "evidence": [event IDs]} explicitly.
         expected = [
-            {"result": r, "evidence": [inp["event"]["event_id"]] if r == "match" else []}
+            dict(r) if isinstance(r, dict) else {"result": r, "evidence": [inp["event"]["event_id"]] if r == "match" else []}
             for inp, r in zip(fx["inputs"], fx["expected"], strict=True)
         ]
         vectors.append(

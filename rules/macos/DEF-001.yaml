@@ -1,0 +1,41 @@
+schema_version: 1
+id: DEF-001
+version: 1
+platform: macos
+scope: endpoint
+title: Gatekeeper quarantine flag removed from a download
+description: >-
+  xattr deleted com.apple.quarantine, so Gatekeeper won't check the file when
+  it opens. Malicious installers often tell users to run this.
+severity: medium
+severity_rationale: Disables a key download check for that file; also a common developer habit.
+confidence: low
+false_positives:
+  - Developers clearing quarantine on their own builds or tools
+required_capabilities: [process.exec, process.args]
+attack: [T1553.001]
+match:
+  all:
+    - field: kind
+      op: eq
+      value: process.exec
+    - field: process.executable_path
+      op: eq
+      value: /usr/bin/xattr
+    - field: process.args_text
+      op: contains
+      value: com.apple.quarantine
+    - any:
+        - field: process.args_text
+          op: contains
+          value: " -d"
+        - field: process.args_text
+          op: contains
+          value: " -rd"
+        - field: process.args_text
+          op: contains
+          value: " -dr"
+dedup_window_seconds: 3600
+action: alert
+recommended_next_steps:
+  - Find which file was unquarantined and check its signature and notarization

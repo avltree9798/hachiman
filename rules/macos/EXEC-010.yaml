@@ -1,0 +1,55 @@
+schema_version: 1
+id: EXEC-010
+version: 1
+platform: macos
+scope: endpoint
+title: Script downloaded and run straight from the internet
+description: >-
+  A shell ran a command that downloads with curl or wget and pipes or
+  substitutes it straight into a shell, so the script runs without being saved
+  or reviewed. Fake installers and ClickFix-style lures use this.
+severity: medium
+severity_rationale: Runs unreviewed remote code; also how many legitimate developer tools install.
+confidence: low
+false_positives:
+  - Developer tool installers (Homebrew, rustup and similar) run deliberately
+required_capabilities: [process.exec, process.args]
+attack: [T1059.004, T1105]
+match:
+  all:
+    - field: kind
+      op: eq
+      value: process.exec
+    - field: process.executable_basename
+      op: in
+      value: [sh, bash, zsh, dash]
+    - any:
+        - field: process.args_text
+          op: contains
+          value: curl
+        - field: process.args_text
+          op: contains
+          value: wget
+    - any:
+        - field: process.args_text
+          op: contains
+          value: "| sh"
+        - field: process.args_text
+          op: contains
+          value: "|sh"
+        - field: process.args_text
+          op: contains
+          value: "| bash"
+        - field: process.args_text
+          op: contains
+          value: "|bash"
+        - field: process.args_text
+          op: contains
+          value: "| zsh"
+        - field: process.args_text
+          op: contains
+          value: "$(curl"
+dedup_window_seconds: 3600
+action: alert
+recommended_next_steps:
+  - Check where the script came from and what it installed (forensic snapshot)

@@ -83,6 +83,14 @@ public actor DetectionPipeline {
         return BatchAck(session: batch.session, lastOrdinal: batch.lastOrdinal)
     }
 
+    /// Command lines are evaluated in memory only; they are never written to the local store.
+    static func withoutArguments(_ event: JSONValue) -> JSONValue {
+        guard case .object(var e) = event, case .object(var p)? = e["process"], p["args_text"] != nil else { return event }
+        p.removeValue(forKey: "args_text")
+        e["process"] = .object(p)
+        return .object(e)
+    }
+
     static func key(_ p: JSONValue?, boot: String) -> ProcessKey? {
         guard let pid = p?["pid"]?.intValue, let ver = p?["pid_version"]?.intValue,
             let pid32 = Int32(exactly: pid), let ver32 = Int32(exactly: ver)
@@ -92,6 +100,9 @@ public actor DetectionPipeline {
 
     /// Events produced on this Mac outside the ES sensor (e.g. persistence snapshots).
     /// Each event's ID is derived from its content, so re-ingesting the same snapshot is a no-op.
+    var lastLocalDigest: String?
+    func lastEventIDForTesting() -> String? { lastLocalDigest }
+
     public func ingestLocal(_ events: [JSONValue], source: String, nowMicros: Int64) throws {
         for raw in events {
             guard raw.objectValue?["kind"]?.stringValue != nil else {
@@ -99,6 +110,7 @@ public actor DetectionPipeline {
                 continue
             }
             let digest = SHA256.hash(data: raw.canonicalData()).prefix(16).map { String(format: "%02x", $0) }.joined()
+            lastLocalDigest = digest
             let id = "\(source)-\(digest)"
             guard try !store.eventExists(id) else { continue }
             try process(raw, eventID: id, boot: "local", source: source, nowMicros: nowMicros)
@@ -177,8 +189,10 @@ public actor DetectionPipeline {
 
         let event = JSONValue.object(e)
         let matched = try evaluate(event, ancestry: ancestry, eventID: eventID, occurred: occurred, nowMicros: nowMicros)
+        // Polled process starts are many and mostly routine: keep only the ones a rule matched.
+        if source == "poll", !matched { return }
         try store.insertEvent(id: eventID, occurredAt: occurred, observedAt: nowMicros, kind: kind, processInstanceID: procKey?.instanceID,
-                              payload: event, priority: matched ? 1 : 0)
+                              payload: Self.withoutArguments(event), priority: matched ? 1 : 0)
     }
 
     /// Evaluates all engines and records matches. Returns true if any rule matched.

@@ -1,0 +1,29 @@
+schema_version: 1
+id: PERS-002
+version: 1
+platform: macos
+scope: endpoint
+title: Login item runs a program from a hidden folder
+description: >-
+  A new or changed launch item points to an executable inside a hidden folder
+  (a path component starting with a dot), a common way for malware to keep its
+  files out of sight.
+severity: high
+severity_rationale: Legitimate software rarely installs login items into hidden folders.
+confidence: medium
+false_positives:
+  - Developer tools that keep helpers under ~/.local or similar
+required_capabilities: [persistence.btm]
+attack: [T1543.001, T1564.001]
+match:
+  all:
+    - field: kind
+      op: eq
+      value: persistence.add
+    - field: persistence.executable_path
+      op: contains
+      value: /.
+dedup_window_seconds: 3600
+action: alert
+recommended_next_steps:
+  - Remove the login item from the device page (Forensic snapshot › Remove) and contain the executable

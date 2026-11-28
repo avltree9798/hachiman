@@ -127,6 +127,15 @@ let persistence = PersistenceMonitor(store: store, pipeline: pipeline, fetch: {
     guard let v = await responderClient.snapshot("persistence") else { return nil }
     return try? PersistenceInventory.decode(v)
 })
+// Process starts without Endpoint Security: new processes (with arguments, evaluated
+// in memory only) feed the same process rules, plus command-line behaviour rules.
+let processes = ProcessPoller(pipeline: pipeline, fetch: { await responderClient.snapshot("process_new") })
+let processTask = Task.detached {
+    while !Task.isCancelled {
+        await processes.poll(nowMicros: UTCTimestamp.micros(Date()))
+        try? await Task.sleep(for: .seconds(3))
+    }
+}
 let persistenceTask = Task.detached {
     while !Task.isCancelled {
         await persistence.poll(nowMicros: UTCTimestamp.micros(Date()))

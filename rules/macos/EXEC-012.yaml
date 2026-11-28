@@ -1,0 +1,30 @@
+schema_version: 1
+id: EXEC-012
+version: 1
+platform: macos
+scope: endpoint
+title: AppleScript running shell commands
+description: >-
+  osascript ran an inline script that executes shell commands (do shell
+  script). Stealers chain this with fake prompts and data collection.
+severity: low
+severity_rationale: Triage context; many installers and automations use it legitimately.
+confidence: low
+false_positives:
+  - Installers and automation scripts
+required_capabilities: [process.exec, process.args]
+attack: [T1059.002]
+match:
+  all:
+    - field: kind
+      op: eq
+      value: process.exec
+    - field: process.executable_path
+      op: eq
+      value: /usr/bin/osascript
+    - field: process.args_text
+      op: contains
+      value: do shell script
+      case_insensitive: true
+dedup_window_seconds: 3600
+action: alert

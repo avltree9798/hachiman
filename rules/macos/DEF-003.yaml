@@ -1,0 +1,29 @@
+schema_version: 1
+id: DEF-003
+version: 1
+platform: macos
+scope: endpoint
+title: Privacy permissions reset with tccutil
+description: >-
+  tccutil reset cleared privacy permissions (camera, screen recording, files).
+  Malware can do this to make the user re-grant access to a malicious app.
+severity: low
+severity_rationale: Disruptive and occasionally abused, but also a normal troubleshooting step.
+confidence: low
+false_positives:
+  - Support staff resetting permissions while troubleshooting an app
+required_capabilities: [process.exec, process.args]
+attack: [T1562.001]
+match:
+  all:
+    - field: kind
+      op: eq
+      value: process.exec
+    - field: process.executable_path
+      op: eq
+      value: /usr/bin/tccutil
+    - field: process.args_text
+      op: contains
+      value: reset
+dedup_window_seconds: 3600
+action: alert

@@ -9,7 +9,7 @@ public enum SensorCapabilities {
     /// The live set comes from the sensor's health snapshot; rules needing an
     /// unavailable capability evaluate to unknown (REQ-DET-004).
     public static let macOSBaseline: Set<String> = [
-        "process.exec", "process.fork", "process.exit", "process.ancestry", "process.hash_enrichment", "persistence.btm",
+        "process.exec", "process.fork", "process.exit", "process.ancestry", "process.hash_enrichment", "process.args", "persistence.btm",
         "security.xprotect", "security.gatekeeper", "security.tcc", "file.create", "file.write", "file.rename", "file.unlink", "network.flow", "health",
     ]
 }
