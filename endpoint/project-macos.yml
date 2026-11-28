@@ -1,0 +1,129 @@
+# XcodeGen spec → HachimanApp.xcodeproj (macOS app + first-party ES system extension).
+# Generate with: xcodegen generate --spec project-macos.yml
+name: HachimanApp
+options:
+  bundleIdPrefix: uk.co.avltree9798.hachiman
+configs:
+  Debug: debug
+  Release: release
+  # Signs everything except the ES entitlement, until Apple grants it to the team.
+  Release-NoES: release
+  deploymentTarget:
+    macOS: "26.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+    ENABLE_HARDENED_RUNTIME: YES
+    DEVELOPMENT_TEAM: ""   # set by the release pipeline from CI secrets, never committed
+    CODE_SIGN_STYLE: Manual
+packages:
+  HachimanEndpoint:
+    path: .
+targets:
+  HachimanApp:
+    type: application
+    platform: macOS
+    sources: [Apps/HachimanApp]
+    dependencies:
+      - package: HachimanEndpoint
+        product: HachimanDomain
+      - package: HachimanEndpoint
+        product: HachimanIPC
+      - target: HachimanSensorExtension
+        embed: true
+        codeSign: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Library/SystemExtensions
+      - target: HachimanNetworkFilter
+        embed: true
+        codeSign: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Library/SystemExtensions
+      - sdk: NetworkExtension.framework
+    info:
+      path: Apps/Config/HachimanApp-Info.plist
+      properties:
+        CFBundleDisplayName: Hachiman
+        LSApplicationCategoryType: public.app-category.utilities
+        HachimanTeamID: $(DEVELOPMENT_TEAM)
+    entitlements:
+      path: Apps/Config/HachimanApp.entitlements
+      properties:
+        com.apple.developer.system-extension.install: true
+        com.apple.developer.networking.networkextension: [content-filter-provider-systemextension]
+        com.apple.security.application-groups: [$(TeamIdentifierPrefix)uk.co.avltree9798.hachiman]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: uk.co.avltree9798.hachiman.app
+        PRODUCT_NAME: Hachiman  # installs as /Applications/Hachiman.app (a protected path)
+  HachimanSensorExtension:
+    type: system-extension
+    platform: macOS
+    sources: [Apps/HachimanSensorExtension]
+    dependencies:
+      - package: HachimanEndpoint
+        product: HachimanSensor
+      - package: HachimanEndpoint
+        product: HachimanIPC
+      - package: HachimanEndpoint
+        product: HachimanNormalizer
+      - package: HachimanEndpoint
+        product: HachimanDomain
+      - sdk: libEndpointSecurity.tbd
+      - sdk: libbsm.tbd
+    info:
+      path: Apps/Config/HachimanSensorExtension-Info.plist
+      properties:
+        CFBundleDisplayName: Hachiman Sensor
+        NSSystemExtensionUsageDescription: Hachiman Sensor observes process, file, persistence and security events to detect suspicious activity on this Mac. It does not block activity.
+        HachimanTeamID: $(DEVELOPMENT_TEAM)
+    entitlements:
+      path: Apps/Config/HachimanSensorExtension.entitlements
+      properties:
+        com.apple.developer.endpoint-security.client: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: uk.co.avltree9798.hachiman.sensor
+        # A system extension's bundle must be named after its identifier, or activation can't find it.
+        PRODUCT_NAME: $(PRODUCT_BUNDLE_IDENTIFIER)
+      configs:
+        Release-NoES:
+          CODE_SIGN_ENTITLEMENTS: Apps/Config/HachimanSensorExtension-NoES.entitlements
+  HachimanNetworkFilter:
+    type: system-extension
+    platform: macOS
+    sources: [Apps/HachimanNetworkFilter]
+    dependencies:
+      - package: HachimanEndpoint
+        product: HachimanResponse
+      - package: HachimanEndpoint
+        product: HachimanActions
+      - package: HachimanEndpoint
+        product: HachimanIPC
+      - sdk: NetworkExtension.framework
+    info:
+      path: Apps/Config/HachimanNetworkFilter-Info.plist
+      properties:
+        CFBundleDisplayName: Hachiman Network Filter
+        HachimanTeamID: $(DEVELOPMENT_TEAM)
+        NSSystemExtensionUsageDescription: Hachiman Network Filter can isolate this Mac from the network during a security incident, at an administrator's signed request. It does not inspect or block traffic otherwise.
+        NetworkExtension:
+          NEMachServiceName: $(TeamIdentifierPrefix)uk.co.avltree9798.hachiman.netfilter.xpc
+          NEProviderClasses:
+            com.apple.networkextension.filter-data: $(PRODUCT_MODULE_NAME).FilterDataProvider
+    entitlements:
+      path: Apps/Config/HachimanNetworkFilter.entitlements
+      properties:
+        com.apple.developer.networking.networkextension: [content-filter-provider-systemextension]
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.application-groups: [$(TeamIdentifierPrefix)uk.co.avltree9798.hachiman]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: uk.co.avltree9798.hachiman.netfilter
+        # A system extension's bundle must be named after its identifier, or activation can't find it.
+        PRODUCT_NAME: $(PRODUCT_BUNDLE_IDENTIFIER)

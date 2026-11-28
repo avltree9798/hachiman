@@ -1,0 +1,19 @@
+schema_version: 1
+id: SEC-001
+version: 1
+platform: macos
+scope: endpoint
+title: XProtect reported malware
+description: Native XProtect detection notification. Remediation results are reported as separate events and are not implied here.
+severity: high
+severity_rationale: Apple's built-in malware detection fired on this device.
+confidence: high
+false_positives:
+  - Rare XProtect signature false positives
+required_capabilities: [security.xprotect]
+match:
+  field: kind
+  op: eq
+  value: security.xprotect_detected
+dedup_window_seconds: 3600
+action: alert

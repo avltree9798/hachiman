@@ -1,0 +1,43 @@
+// Hachiman fleet control plane: Python Worker + D1 (via Pyloquent) + static dashboard.
+// No secrets in this file (REQ-BLD-009). The identifiers below are not credentials.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "hachiman-fleet",
+  "main": "src/entry.py",
+  "compatibility_date": "2026-11-12",
+  "compatibility_flags": ["python_workers"],
+
+  // Only the custom domain serves the Worker. workers.dev and preview URLs are off,
+  // so no alternate hostname can bypass Cloudflare Access (REQ-CLD-011).
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "hachiman.avltree9798.co.uk", "custom_domain": true }],
+
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    // The Worker runs only for the API; static assets bypass Worker CPU (REQ-CLD-001).
+    "run_worker_first": ["/api/*"],
+    "not_found_handling": "single-page-application"
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "hachiman-production", "database_id": "15366418-e5f8-4ca9-a410-f1cc91acaa62" }
+  ],
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "observability": { "enabled": true },
+  "vars": {
+    "PROFILE": "free",
+    "DEPLOYMENT_ID": "avltree9798-hachiman",
+    "APP_ORIGIN": "https://hachiman.avltree9798.co.uk",
+    // 30 s command polls (120/h) + heartbeats + alert uploads, per device.
+    "ADMISSION_PER_HOUR": "180",
+    // Response-action signing: the key itself is the Worker secret ACTION_SIGNING_KEY
+    // (base64 32-byte Ed25519 seed). Without it every action route returns 503.
+    "ACTION_KEY_ID": "act-2026-11",
+    "ACCESS_ISSUER": "https://avltree.cloudflareaccess.com",
+    "ACCESS_AUD": "2c160c20fbaa2a35af2ecb8ffae6d79e533c5a3ce9e2d6b6d476069e1e00b412",
+    "BOOTSTRAP_ADMIN_EMAIL": "anthonyviriya98@gmail.com"
+    // DEPLOYMENT_ROOT_KEYS is unset: the signed-policy channel fails closed (503) until
+    // offline deployment root keys are generated and pinned.
+  }
+}

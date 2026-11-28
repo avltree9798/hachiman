@@ -1,0 +1,12 @@
+{
+  "registry_version": 1,
+  "comment": "Fields available to fleet-scoped rules. Fleet rules evaluate redacted alert snapshots only (REQ-CLD-021), never raw endpoint telemetry.",
+  "fields": {
+    "alert.rule_id": "string",
+    "alert.severity": "string",
+    "alert.confidence": "string",
+    "alert.platform": "string",
+    "alert.ioc": "string",
+    "alert.device_id": "string"
+  }
+}

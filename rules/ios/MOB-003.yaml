@@ -1,0 +1,23 @@
+schema_version: 1
+id: MOB-003
+version: 1
+platform: ios
+scope: endpoint
+title: Multiple independent jailbreak heuristic signals
+description: Two or more independent, non-invasive jailbreak heuristics were positive. Limited confidence; not an attestation.
+severity: medium
+severity_rationale: Jailbroken devices weaken platform protections.
+confidence: low
+false_positives:
+  - Heuristic collisions with legitimate configurations
+required_capabilities: [mobile.posture]
+match:
+  all:
+    - field: kind
+      op: eq
+      value: posture.check
+    - field: posture.jailbreak_signal_count
+      op: gte
+      value: 2
+dedup_window_seconds: 86400
+action: alert

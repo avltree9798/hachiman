@@ -1,0 +1,33 @@
+schema_version: 1
+id: PERS-001
+version: 1
+platform: macos
+scope: endpoint
+title: New background launch item points to an unsigned or temporary executable
+description: >-
+  A native Background Task Management add event registered a launch item whose
+  executable is unsigned/ad-hoc or lives in a temporary location.
+severity: high
+severity_rationale: Persistence via launch items is a common post-compromise step; unsigned targets raise suspicion.
+confidence: medium
+false_positives:
+  - Developer tools registering locally built helpers
+required_capabilities: [persistence.btm]
+attack: [T1543.001, T1543.004]
+match:
+  all:
+    - field: kind
+      op: eq
+      value: persistence.add
+    - any:
+        - field: persistence.executable_signature_status
+          op: in
+          value: [unsigned, adhoc, invalid]
+        - field: persistence.executable_path
+          op: prefix
+          value: /private/tmp/
+        - field: persistence.executable_path
+          op: prefix
+          value: /Users/Shared/
+dedup_window_seconds: 3600
+action: alert

@@ -1,0 +1,19 @@
+schema_version: 1
+id: SEC-002
+version: 1
+platform: macos
+scope: endpoint
+title: Gatekeeper user override
+description: A user chose to open software Gatekeeper blocked. Contextual; an override is not proof of malware.
+severity: low
+severity_rationale: Context for investigations; overrides are often legitimate.
+confidence: medium
+false_positives:
+  - Opening unnotarised internal or open-source tools
+required_capabilities: [security.gatekeeper]
+match:
+  field: kind
+  op: eq
+  value: security.gatekeeper_override
+dedup_window_seconds: 3600
+action: alert

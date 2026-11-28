@@ -1,0 +1,20 @@
+[project]
+name = "hachiman-fleet"
+version = "0.1.0"
+description = "Hachiman Endpoint self-hostable fleet control plane (Cloudflare Python Worker + D1 via Pyloquent)"
+license = "Apache-2.0"
+requires-python = ">=3.13"
+dependencies = [
+    "pyloquent==0.5.2",   # exact pin (REQ-CLD-004); includes the PYL-001/002/003 fixes
+    "cryptography",       # provided by Pyodide in the Workers runtime
+]
+
+[dependency-groups]
+dev = [
+    "workers-py",
+    "workers-runtime-sdk",
+    "pytest==8.3.4",
+    "pytest-asyncio==0.24.0",
+    "aiosqlite",
+    "pyyaml==6.0.2",
+]

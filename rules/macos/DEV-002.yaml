@@ -1,0 +1,33 @@
+schema_version: 1
+id: DEV-002
+version: 1
+platform: macos
+scope: endpoint
+title: Newly observed executable launched from a dependency or cache directory
+description: An executable not previously seen on this device ran from node_modules, a Python site-packages tree or a package cache.
+severity: low
+severity_rationale: Contextual supply-chain signal; native dependencies legitimately ship binaries.
+confidence: low
+false_positives:
+  - Native modules and prebuilt binaries in dependencies
+required_capabilities: [process.exec]
+match:
+  all:
+    - field: kind
+      op: eq
+      value: process.exec
+    - field: process.is_newly_observed
+      op: eq
+      value: true
+    - any:
+        - field: process.executable_path
+          op: contains
+          value: /node_modules/
+        - field: process.executable_path
+          op: contains
+          value: /site-packages/
+        - field: process.executable_path
+          op: contains
+          value: /Library/Caches/
+dedup_window_seconds: 3600
+action: alert

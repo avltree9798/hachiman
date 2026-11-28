@@ -1,0 +1,523 @@
+"""Lightweight native router for the Python Worker (REQ-CLD-001/011/013/014).
+
+Every route declares its actor: public, enrolment, device or a set of human
+roles. Human identity comes only from a verified Access/OIDC JWT. Device
+identity comes only from the bearer credential, never the request body.
+"""
+
+from __future__ import annotations
+
+import re
+import time
+from dataclasses import dataclass, field
+from datetime import timedelta
+from typing import Any, Awaitable, Callable
+
+from api.http import LARGE_BODY_BYTES, MAX_BODY_BYTES, Request, Response, error_response, json_response, parse_json_body, parse_query
+from auth.jwt import JwtError, JwtVerifier
+from common import ApiError, Clock, fmt, forbidden, new_id, unauthenticated
+from db import Database
+from services.admin import AdminService
+from services.alerts import AlertService
+from services.commands import CommandService
+from services.devices import DeviceService
+from services.group_policies import GroupPolicyService
+from services.groups import GroupService
+from services.shell import ShellService
+from services.incidents import IncidentService
+from services.ingestion import IngestionService
+from services.overview import OverviewService
+from services.policies import PolicyService
+
+ALL_ROLES = frozenset({"admin", "analyst", "viewer"})
+WRITERS = frozenset({"admin", "analyst"})
+ADMIN = frozenset({"admin"})
+UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
+UUID = r"(?P<id>[0-9a-f-]{36})"
+
+
+@dataclass
+class Config:
+    deployment_id: str
+    deployment_root_keys: dict[str, str]
+    app_origin: str
+    bootstrap_admin_subject: str | None = None
+    bootstrap_admin_email: str | None = None
+    access_issuer: str | None = None
+    profile: str = "free"  # free | paid (REQ-CAP-001), operator-selected
+    admission_per_hour: int = 60
+    action_key_id: str | None = None
+    action_signing_seed: bytes | None = None  # Worker secret; never stored in D1
+
+    @property
+    def max_batch(self) -> int:
+        return 8 if self.profile == "free" else 25
+
+
+@dataclass
+class Ctx:
+    req: Request
+    db: Database
+    request_id: str
+    params: dict[str, str]
+    match: dict[str, str]
+    actor: dict[str, Any] = field(default_factory=dict)
+    max_body: int = MAX_BODY_BYTES
+    _body: Any = None
+
+    def body(self) -> Any:
+        if self._body is None:
+            self._body = parse_json_body(self.req, self.max_body)
+        return self._body
+
+
+Handler = Callable[["App", Ctx], Awaitable[Response]]
+
+
+@dataclass(frozen=True)
+class Route:
+    method: str
+    pattern: re.Pattern[str]
+    handler: Handler
+    actor: str  # public | enrol | device | human
+    roles: frozenset[str] = ALL_ROLES
+    admit: bool = True  # device hourly admission; live-shell traffic is bounded per session instead
+    max_body: int = MAX_BODY_BYTES
+
+
+ROUTES: list[Route] = []
+
+
+def route(method: str, path: str, actor: str, roles: frozenset[str] = ALL_ROLES, *, admit: bool = True, max_body: int = MAX_BODY_BYTES):
+    def deco(fn: Handler) -> Handler:
+        ROUTES.append(Route(method, re.compile("^/api/v1" + path + "$"), fn, actor, roles, admit, max_body))
+        return fn
+
+    return deco
+
+
+class App:
+    def __init__(self, config: Config, *, binding: Any, clock: Clock, verifier: JwtVerifier | None) -> None:
+        self.config = config
+        self.binding = binding
+        self.clock = clock
+        self.verifier = verifier
+
+    async def handle(self, req: Request) -> Response:
+        request_id = new_id()
+        try:
+            return await self._dispatch(req, request_id)
+        except ApiError as err:
+            return error_response(err, request_id)
+        except Exception as exc:  # never leak internals (REQ-CLD-014, threat model)
+            print(f"internal error request_id={request_id} type={type(exc).__name__}")
+            return error_response(ApiError(500, "internal", "internal error"), request_id)
+
+    async def _dispatch(self, req: Request, request_id: str) -> Response:
+        method = req.method.upper()
+        candidates = [r for r in ROUTES if r.pattern.match(req.path)]
+        if not candidates:
+            raise ApiError(404, "not_found", "no such route")
+        r = next((c for c in candidates if c.method == method), None)
+        if r is None:
+            raise ApiError(405, "method_not_allowed", "method not allowed")
+        m = r.pattern.match(req.path)
+        assert m is not None
+        # Request-scoped database context (REQ-CLD-006).
+        ctx = Ctx(req=req, db=Database.from_binding(self.binding), request_id=request_id, params=parse_query(req.query_string),
+                  match=m.groupdict(), max_body=r.max_body)
+        if r.actor == "device":
+            await self._auth_device(ctx, admit=r.admit)
+        elif r.actor == "human":
+            await self._auth_human(ctx, r.roles, method)
+        return await r.handler(self, ctx)
+
+    async def _auth_device(self, ctx: Ctx, *, admit: bool = True) -> None:
+        auth = ctx.req.headers.get("authorization", "")
+        if not auth.startswith("Bearer "):
+            raise unauthenticated()
+        device = await DeviceService(ctx.db, self.clock).authenticate_device(auth[7:].strip())
+        if admit:
+            await self._admit(ctx.db, device["id"])
+        ctx.actor = {"type": "device", "device": device, "credential": auth[7:].strip()}
+
+    async def _admit(self, db: Database, device_id: str) -> None:
+        """Per-device hourly admission control before expensive work (REQ-CLD-013)."""
+        now = self.clock.now_dt()
+        window = now.replace(minute=0, second=0, microsecond=0)
+        window_start = fmt(window)
+        row = await db.table("device_admission").where("device_id", device_id).where("window_start", window_start).first()
+        if row is not None and row["requests"] >= self.config.admission_per_hour:
+            retry = int((window + timedelta(hours=1) - now).total_seconds()) + 1
+            raise ApiError(429, "throttled", "device request budget exhausted for this hour", retry_after=retry)
+        async with db.atomic():
+            await db.table("device_admission").insert_or_ignore({"device_id": device_id, "window_start": window_start, "requests": 0})
+            await db.table("device_admission").where("device_id", device_id).where("window_start", window_start).increment("requests", 1)
+
+    async def _auth_human(self, ctx: Ctx, roles: frozenset[str], method: str) -> None:
+        if self.verifier is None:
+            raise ApiError(503, "auth_unavailable", "identity verification is not configured")
+        token = ctx.req.headers.get("cf-access-jwt-assertion")
+        if not token:
+            auth = ctx.req.headers.get("authorization", "")
+            token = auth[7:].strip() if auth.startswith("Bearer ") else None
+        if not token:
+            raise unauthenticated()
+        try:
+            claims = await self.verifier.verify(token)
+        except JwtError as e:
+            if e.code == "jwks_unavailable":
+                raise ApiError(503, "auth_unavailable", "identity provider keys unavailable", retry_after=30) from None
+            raise unauthenticated() from None
+        if method in UNSAFE:
+            self._check_csrf(ctx.req)
+        membership = await self.admin(ctx).resolve_membership(claims, request_id=ctx.request_id)
+        if membership["role"] not in roles:
+            raise forbidden()
+        ctx.actor = {"type": "human", "membership": membership, "claims": claims}
+
+    def _check_csrf(self, req: Request) -> None:
+        # Access sessions travel in cookies, so cookie-borne mutations need CSRF
+        # protection: a custom header (forces a CORS preflight, which we never
+        # grant) plus same-origin Origin / Sec-Fetch-Site checks.
+        if req.headers.get("x-hachiman-csrf") != "1":
+            raise ApiError(403, "csrf", "missing CSRF header")
+        origin = req.headers.get("origin")
+        if origin is not None and origin != self.config.app_origin:
+            raise ApiError(403, "csrf", "cross-origin request rejected")
+        site = req.headers.get("sec-fetch-site")
+        if site is not None and site not in ("same-origin", "none"):
+            raise ApiError(403, "csrf", "cross-site request rejected")
+
+    # ---------------------------------------------------------- services
+
+    def devices(self, ctx: Ctx) -> DeviceService:
+        return DeviceService(ctx.db, self.clock)
+
+    def admin(self, ctx: Ctx) -> AdminService:
+        issuer = self.config.access_issuer or ""
+        return AdminService(
+            ctx.db, self.clock, bootstrap_subject=self.config.bootstrap_admin_subject,
+            bootstrap_email=self.config.bootstrap_admin_email,
+            email_trusted=issuer.startswith("https://") and issuer.endswith(".cloudflareaccess.com"),
+        )
+
+    def commands(self, ctx: Ctx) -> CommandService:
+        return CommandService(ctx.db, self.clock, deployment_id=self.config.deployment_id,
+                              key_id=self.config.action_key_id, seed=self.config.action_signing_seed)
+
+    def policies(self, ctx: Ctx) -> PolicyService:
+        if not self.config.deployment_root_keys or not self.config.deployment_id:
+            raise ApiError(503, "policy_channel_not_configured", "the deployment policy channel has no pinned root keys")
+        return PolicyService(ctx.db, self.clock, scope=self.config.deployment_id, root_keys=self.config.deployment_root_keys)
+
+
+def ok(ctx: Ctx, payload: Any, status: int = 200, extra: dict[str, str] | None = None) -> Response:
+    return json_response(status, payload, ctx.request_id, extra)
+
+
+def member_id(ctx: Ctx) -> str:
+    return str(ctx.actor["membership"]["id"])
+
+
+# ------------------------------------------------------------------ routes
+
+
+@route("GET", "/health", "public")
+async def health(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, {"status": "ok"})
+
+
+@route("GET", "/me", "human")
+async def me(app: App, ctx: Ctx) -> Response:
+    m = ctx.actor["membership"]
+    return ok(ctx, {"id": m["id"], "role": m["role"], "email": m.get("email"), "deployment_id": app.config.deployment_id, "profile": app.config.profile})
+
+
+@route("POST", "/enrolment-tokens", "human", ADMIN)
+async def create_enrolment_token(app: App, ctx: Ctx) -> Response:
+    body = ctx.body()
+    if not isinstance(body, dict) or set(body) - {"label"}:
+        raise ApiError(422, "schema_error", "body may contain label")
+    out = await app.devices(ctx).create_enrolment_token(creator_id=member_id(ctx), label=body.get("label"), request_id=ctx.request_id)
+    return ok(ctx, out, 201)
+
+
+@route("POST", "/devices/enrol", "public")
+async def enrol(app: App, ctx: Ctx) -> Response:
+    b = ctx.body()
+    if not isinstance(b, dict) or set(b) != {"token", "platform", "os_version", "agent_version"}:
+        raise ApiError(422, "schema_error", "body must contain token, platform, os_version, agent_version")
+    out = await app.devices(ctx).enrol(b["token"], platform=b["platform"], os_version=b["os_version"], agent_version=b["agent_version"], request_id=ctx.request_id)
+    return ok(ctx, out, 201)
+
+
+@route("POST", "/device/heartbeat", "device")
+async def heartbeat(app: App, ctx: Ctx) -> Response:
+    out = await IngestionService(ctx.db, app.clock, max_batch=app.config.max_batch).heartbeat(ctx.actor["device"], ctx.body(), request_id=ctx.request_id)
+    return ok(ctx, out)
+
+
+@route("POST", "/device/alerts/batch", "device")
+async def alerts_batch(app: App, ctx: Ctx) -> Response:
+    out = await IngestionService(ctx.db, app.clock, max_batch=app.config.max_batch).ingest_alerts(ctx.actor["device"], ctx.body(), request_id=ctx.request_id)
+    return ok(ctx, out)
+
+
+@route("GET", "/device/policy", "device")
+async def device_policy(app: App, ctx: Ctx) -> Response:
+    out = await app.policies(ctx).device_fetch(ctx.params, if_none_match=ctx.req.headers.get("if-none-match"))
+    if out is None:
+        return json_response(304, None, ctx.request_id)
+    extra = {"etag": out["etag"]} if out.get("etag") else None
+    return ok(ctx, out, extra=extra)
+
+
+@route("POST", "/device/credential/rotate", "device")
+async def rotate(app: App, ctx: Ctx) -> Response:
+    out = await app.devices(ctx).rotate_credential(ctx.actor["device"]["id"], ctx.actor["credential"], request_id=ctx.request_id)
+    return ok(ctx, out)
+
+
+@route("GET", "/devices", "human")
+async def list_devices(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await app.admin(ctx).list_devices(ctx.params))
+
+
+@route("GET", "/devices/" + UUID, "human")
+async def get_device(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await app.admin(ctx).get_device(ctx.match["id"]))
+
+
+@route("POST", "/devices/" + UUID + "/revoke", "human", ADMIN)
+async def revoke(app: App, ctx: Ctx) -> Response:
+    await app.devices(ctx).revoke_device(ctx.match["id"], actor_id=member_id(ctx), request_id=ctx.request_id)
+    return ok(ctx, {"id": ctx.match["id"], "status": "revoked"})
+
+
+@route("GET", "/alerts", "human")
+async def list_alerts(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await AlertService(ctx.db, app.clock).list_alerts(ctx.params))
+
+
+@route("GET", "/alerts/" + UUID, "human")
+async def get_alert(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await AlertService(ctx.db, app.clock).get_alert(ctx.match["id"]))
+
+
+@route("PATCH", "/alerts/" + UUID, "human", WRITERS)
+async def patch_alert(app: App, ctx: Ctx) -> Response:
+    out = await AlertService(ctx.db, app.clock).update_disposition(ctx.match["id"], ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id)
+    return ok(ctx, out)
+
+
+@route("POST", "/alerts/" + UUID + "/notes", "human", WRITERS)
+async def add_note(app: App, ctx: Ctx) -> Response:
+    out = await AlertService(ctx.db, app.clock).add_note(ctx.match["id"], ctx.body(), author_id=member_id(ctx), request_id=ctx.request_id)
+    return ok(ctx, out, 201)
+
+
+@route("GET", "/overview", "human")
+async def overview(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await OverviewService(ctx.db, app.clock).overview())
+
+
+@route("GET", "/incidents", "human")
+async def list_incidents(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await IncidentService(ctx.db, app.clock).list_incidents(ctx.params))
+
+
+@route("GET", "/incidents/" + UUID, "human")
+async def get_incident(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await IncidentService(ctx.db, app.clock).get_incident(ctx.match["id"]))
+
+
+@route("PATCH", "/incidents/" + UUID + "/status", "human", WRITERS)
+async def patch_incident(app: App, ctx: Ctx) -> Response:
+    out = await IncidentService(ctx.db, app.clock).update_status(ctx.match["id"], ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id)
+    return ok(ctx, out)
+
+
+@route("GET", "/policies", "human")
+async def list_policies(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await app.policies(ctx).list_policies())
+
+
+@route("POST", "/policies", "human", ADMIN)
+async def register_policy(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await app.policies(ctx).register(ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id), 201)
+
+
+@route("GET", "/audit", "human", ADMIN)
+async def list_audit(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await app.admin(ctx).list_audit(ctx.params))
+
+
+@route("GET", "/memberships", "human", ADMIN)
+async def list_memberships(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await app.admin(ctx).list_memberships())
+
+
+@route("POST", "/memberships", "human", ADMIN)
+async def create_membership(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await app.admin(ctx).create_membership(ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id), 201)
+
+
+@route("PATCH", "/memberships/" + UUID, "human", ADMIN)
+async def update_membership(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await app.admin(ctx).update_membership(ctx.match["id"], ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id))
+
+
+@route("GET", "/groups", "human")
+async def list_groups(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await GroupService(ctx.db, app.clock).list_groups())
+
+
+@route("POST", "/groups", "human", ADMIN)
+async def create_group(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await GroupService(ctx.db, app.clock).create(ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id), 201)
+
+
+@route("PATCH", "/groups/" + UUID, "human", ADMIN)
+async def update_group(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await GroupService(ctx.db, app.clock).update(ctx.match["id"], ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id))
+
+
+@route("DELETE", "/groups/" + UUID, "human", ADMIN)
+async def delete_group(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await GroupService(ctx.db, app.clock).delete(ctx.match["id"], actor_id=member_id(ctx), request_id=ctx.request_id))
+
+
+@route("PUT", "/devices/" + UUID + "/group", "human", ADMIN)
+async def assign_group(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await GroupService(ctx.db, app.clock).assign(ctx.match["id"], ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id))
+
+
+@route("POST", "/devices/" + UUID + "/actions", "human", ADMIN)
+async def issue_action(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await app.commands(ctx).issue(ctx.match["id"], ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id), 201)
+
+
+@route("GET", "/devices/" + UUID + "/actions", "human")
+async def list_actions(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await app.commands(ctx).list_for_device(ctx.match["id"], ctx.params))
+
+
+@route("POST", "/groups/" + UUID + "/actions", "human", ADMIN)
+async def issue_group_action(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await app.commands(ctx).issue_to_group(ctx.match["id"], ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id), 201)
+
+
+@route("GET", "/actions/" + UUID, "human")
+async def get_action(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await app.commands(ctx).get(ctx.match["id"]))
+
+
+@route("POST", "/actions/" + UUID + "/cancel", "human", ADMIN)
+async def cancel_action(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await app.commands(ctx).cancel(ctx.match["id"], actor_id=member_id(ctx), request_id=ctx.request_id))
+
+
+@route("GET", "/device/action-key", "device")
+async def device_action_key(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, app.commands(ctx).public_key())
+
+
+@route("GET", "/device/commands", "device")
+async def device_commands(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await app.commands(ctx).poll(ctx.actor["device"]))
+
+
+@route("POST", "/device/commands/" + UUID + "/result", "device", max_body=LARGE_BODY_BYTES)
+async def device_command_result(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await app.commands(ctx).report(ctx.actor["device"], ctx.match["id"], ctx.body(), request_id=ctx.request_id))
+
+
+@route("GET", "/rules", "human")
+async def rule_catalog(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, GroupPolicyService.catalog())
+
+
+@route("GET", "/group-policies", "human")
+async def list_group_policies(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await GroupPolicyService(ctx.db, app.clock).list())
+
+
+@route("PUT", "/group-policies/(?P<scope>default|[0-9a-f-]{36})", "human", ADMIN)
+async def update_group_policy(app: App, ctx: Ctx) -> Response:
+    out = await GroupPolicyService(ctx.db, app.clock).update(ctx.match["scope"], ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id)
+    return ok(ctx, out)
+
+
+@route("GET", "/device/config", "device")
+async def device_config(app: App, ctx: Ctx) -> Response:
+    commands = app.commands(ctx)  # 503 when the signing key isn't configured
+    payload = await GroupPolicyService(ctx.db, app.clock).effective_payload(ctx.actor["device"], deployment_id=app.config.deployment_id)
+    return ok(ctx, commands.sign_config(payload))
+
+
+STEP_UP_SECONDS = 600
+
+
+def require_recent_sign_in(ctx: Ctx) -> None:
+    """Step-up for live shell: the identity provider must have issued the admin's
+    token within the last 10 minutes (Access re-authentication)."""
+    iat = ctx.actor.get("claims", {}).get("iat")
+    if not isinstance(iat, (int, float)) or iat < time.time() - STEP_UP_SECONDS:
+        raise ApiError(401, "reauthentication_required", "sign in again to open a live shell")
+
+
+def shell(app: App, ctx: Ctx) -> ShellService:
+    return ShellService(ctx.db, app.clock, app.commands(ctx))
+
+
+@route("POST", "/devices/" + UUID + "/shell-sessions", "human", ADMIN)
+async def open_shell(app: App, ctx: Ctx) -> Response:
+    require_recent_sign_in(ctx)
+    return ok(ctx, await shell(app, ctx).open(ctx.match["id"], ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id), 201)
+
+
+@route("GET", "/shell-sessions/" + UUID, "human", ADMIN)
+async def get_shell(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await shell(app, ctx).get(ctx.match["id"]))
+
+
+@route("POST", "/shell-sessions/" + UUID + "/input", "human", ADMIN)
+async def shell_input(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await shell(app, ctx).send_input(ctx.match["id"], ctx.body(), actor_id=member_id(ctx)))
+
+
+@route("GET", "/shell-sessions/" + UUID + "/output", "human", ADMIN)
+async def shell_output(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await shell(app, ctx).output(ctx.match["id"], ctx.params))
+
+
+@route("POST", "/shell-sessions/" + UUID + "/close", "human", ADMIN)
+async def close_shell(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await shell(app, ctx).close(ctx.match["id"], actor_id=member_id(ctx), request_id=ctx.request_id))
+
+
+@route("GET", "/shell-sessions/" + UUID + "/transcript", "human", ADMIN)
+async def shell_transcript(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await shell(app, ctx).transcript(ctx.match["id"], ctx.params))
+
+
+async def _session_bound(app: App, ctx: Ctx, op: Callable[[], Awaitable[Any]]) -> Response:
+    """Live-shell device traffic skips the hourly budget only for a real session the
+    device owns; requests for unknown or foreign sessions are charged as usual."""
+    try:
+        return ok(ctx, await op())
+    except ApiError as e:
+        if e.status == 404:
+            await app._admit(ctx.db, ctx.actor["device"]["id"])
+        raise
+
+
+@route("GET", "/device/shell/" + UUID + "/input", "device", admit=False)
+async def device_shell_input(app: App, ctx: Ctx) -> Response:
+    return await _session_bound(app, ctx, lambda: shell(app, ctx).device_input(ctx.actor["device"], ctx.match["id"], ctx.params))
+
+
+@route("POST", "/device/shell/" + UUID + "/output", "device", admit=False)
+async def device_shell_output(app: App, ctx: Ctx) -> Response:
+    return await _session_bound(app, ctx, lambda: shell(app, ctx).device_output(ctx.actor["device"], ctx.match["id"], ctx.body()))

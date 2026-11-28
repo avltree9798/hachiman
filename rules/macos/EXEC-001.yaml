@@ -1,0 +1,40 @@
+schema_version: 1
+id: EXEC-001
+version: 1
+platform: macos
+scope: endpoint
+title: Unsigned or ad-hoc executable launched from a temporary location
+description: >-
+  A process executed from a user-writable temporary directory without a team
+  signature. Legitimate development builds commonly do this; treat it as triage context.
+severity: medium
+severity_rationale: Common malware staging location, but frequent in benign development workflows.
+confidence: low
+false_positives:
+  - Locally built development binaries run from temporary build directories
+  - Installers that unpack helpers into a temporary folder
+required_capabilities: [process.exec]
+attack: [T1204.002]
+match:
+  all:
+    - field: kind
+      op: eq
+      value: process.exec
+    - field: process.signature_status
+      op: in
+      value: [unsigned, adhoc, invalid]
+    - any:
+        - field: process.executable_path
+          op: prefix
+          value: /private/tmp/
+        - field: process.executable_path
+          op: prefix
+          value: /private/var/folders/
+        - field: process.executable_path
+          op: prefix
+          value: /tmp/
+dedup_window_seconds: 3600
+action: alert
+recommended_next_steps:
+  - Check the parent process and how the file arrived
+  - Verify the file against known build outputs before deleting anything

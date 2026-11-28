@@ -1,0 +1,23 @@
+schema_version: 1
+id: MOB-002
+version: 1
+platform: ios
+scope: endpoint
+title: iOS release has a confirmed applicable advisory
+description: The signed advisory mapping lists a vulnerability confirmed to apply to this iOS version. This is risk, not evidence of compromise.
+severity: medium
+severity_rationale: Unpatched, confirmed-applicable vulnerabilities increase exposure.
+confidence: high
+false_positives:
+  - Mapping lag after an update was installed
+required_capabilities: [mobile.posture]
+match:
+  all:
+    - field: kind
+      op: eq
+      value: posture.check
+    - field: posture.advisory_status
+      op: eq
+      value: confirmed_applicable
+dedup_window_seconds: 86400
+action: alert

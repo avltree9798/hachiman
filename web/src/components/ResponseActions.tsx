@@ -1,0 +1,206 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { ApiError, api } from "../api/client";
+import type { ActionName, ActionRecord, ActionStatus } from "../api/types";
+import { relative, shortTime } from "../lib/format";
+import { Badge, type Tone } from "./Badge";
+import { Button } from "./Button";
+import { Card, CardBody, CardHeader } from "./Card";
+import { EmptyState } from "./States";
+
+export const ACTION_LABELS: Record<ActionName, string> = {
+  collect_diagnostics: "Collect diagnostics", collect_processes: "Process list", isolate: "Isolate from network", release: "Release from isolation",
+  kill_process: "Kill process", quarantine_file: "Quarantine file",
+};
+const STATUS: Record<ActionStatus, [string, Tone]> = {
+  pending: ["Waiting for the device", "neutral"], delivered: ["Running on the device", "accent"], succeeded: ["Succeeded", "ok"],
+  failed: ["Failed", "danger"], rejected: ["Refused by the device", "warn"], cancelled: ["Cancelled", "neutral"], expired: ["Expired", "neutral"],
+};
+/** Device-side reasons, in plain English. Unknown codes are shown as-is (as text). */
+const DETAIL: Record<string, string> = {
+  sensor_unavailable: "The sensor isn't installed on this Mac yet, so process and file actions can't run.",
+  responder_unavailable: "The Hachiman responder isn't installed on this Mac (re-run the installer).",
+  shell_not_enabled_on_device: "This Mac hasn't opted in to live shell (sudo hachimanctl shell allow).",
+  shell_not_allowed_by_policy: "This device's policy doesn't allow live shell.",
+  process_mismatch: "That process had already exited or its ID was reused, so nothing was killed.",
+  protected_process: "That process is protected (launchd or Hachiman itself) and wasn't killed.",
+  hash_mismatch: "The file's SHA-256 didn't match, so it wasn't moved.",
+  isolation_unavailable: "Network isolation isn't installed on this Mac yet.",
+  bad_signature: "The command's signature didn't verify. It was not run.",
+  unknown_key: "The command was signed with a key this Mac doesn't trust. It was not run.",
+  replayed: "This command had already been received. It was not run again.",
+  expired: "The command arrived after it expired.", wrong_device: "The command was for a different device.",
+  wrong_deployment: "The command came from a different deployment.", invalid_params: "The Mac refused the parameters.",
+};
+const PID_MIN = 2, PID_MAX = 99_999;
+const input = "h-8 w-full rounded-md border border-line bg-surface px-2.5 text-sm text-ink focus:border-accent";
+
+function describe(a: ActionRecord): string {
+  if (a.action === "kill_process") return `PID ${String(a.params.pid)}`;
+  if (a.action === "quarantine_file") return String(a.params.path ?? "");
+  return "";
+}
+
+type ProcRow = [number, number, number, number, string | null, string | null, string | null, boolean];
+
+function ProcessTable({ output, isAdmin, onKill }: { output: Record<string, unknown>; isAdmin: boolean; onKill: (pid: number, start: number) => void }) {
+  const [filter, setFilter] = useState("");
+  const rows = (Array.isArray(output.processes) ? output.processes : []) as ProcRow[];
+  const q = filter.trim().toLowerCase();
+  const shown = rows.filter((r) => !q || String(r[0]) === q || `${r[4] ?? ""} ${r[6] ?? ""} ${r[5] ?? ""}`.toLowerCase().includes(q)).slice(0, 500);
+  return (
+    <div className="mt-2 space-y-2">
+      <input aria-label="Filter processes" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by name, path, team or PID"
+        className="h-8 w-full rounded-md border border-line bg-surface px-2.5 text-sm text-ink focus:border-accent" />
+      <div className="max-h-96 overflow-auto rounded-md border border-line">
+        <table className="w-full text-xs">
+          <thead className="sticky top-0 bg-subtle text-left text-muted"><tr><th className="px-2 py-1">PID</th><th className="px-2 py-1">User</th><th className="px-2 py-1">Executable</th><th className="px-2 py-1">Signed by</th>{isAdmin && <th />}</tr></thead>
+          <tbody className="divide-y divide-line">
+            {shown.map((r) => (
+              <tr key={`${r[0]}-${r[3]}`}>
+                <td className="px-2 py-1 font-mono tnum">{r[0]}</td>
+                <td className="px-2 py-1 tnum">{r[2] === 0 ? "root" : r[2]}</td>
+                <td className="px-2 py-1 font-mono break-all">{r[4] ?? "?"}</td>
+                <td className="px-2 py-1">{r[7] ? "Apple" : r[5] ? <span className="font-mono">{r[5]}</span> : <span className="text-danger">unsigned</span>}</td>
+                {isAdmin && <td className="px-2 py-1 text-right">{r[0] > 1 && <Button size="sm" variant="ghost" aria-label={`Kill ${r[0]}`} onClick={() => onKill(r[0], r[3])}>Kill</Button>}</td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-muted">{rows.length} processes{output.truncated ? " (list truncated)" : ""}{shown.length < rows.length && !q ? "; showing the first 500" : ""}.</p>
+    </div>
+  );
+}
+
+function ActionRow({ a, isAdmin, onCancel, onKill }: { a: ActionRecord; isAdmin: boolean; onCancel: (a: ActionRecord) => void; onKill: (pid: number, start: number) => void }) {
+  const [open, setOpen] = useState(false);
+  const isProcs = a.action === "collect_processes" && !!a.result?.output;
+  const [label, tone] = STATUS[a.status] ?? [a.status, "neutral"];
+  const detail = a.result?.detail ? (DETAIL[a.result.detail] ?? a.result.detail) : null;
+  return (
+    <li className="px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="font-medium">{ACTION_LABELS[a.action] ?? a.action}</p>
+          <p className="truncate text-xs text-muted">{describe(a)}{a.reason ? ` · ${a.reason}` : ""} · <span title={shortTime(a.created_at)}>{relative(a.created_at)}</span></p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Badge tone={tone}>{label}</Badge>
+          {isAdmin && a.status === "pending" && <Button size="sm" variant="ghost" onClick={() => onCancel(a)}>Cancel</Button>}
+          {a.result?.output && <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {isProcs ? (open ? "Hide processes" : "Show processes") : (open ? "Hide output" : "Show output")}</Button>}
+        </div>
+      </div>
+      {detail && <p className="mt-1 text-sm text-muted">{detail}</p>}
+      {open && a.result?.output && (isProcs ? <ProcessTable output={a.result.output} isAdmin={isAdmin} onKill={onKill} /> : (
+        <pre className="mt-2 max-h-80 overflow-auto rounded-md bg-subtle p-3 font-mono text-xs">{JSON.stringify(a.result.output, null, 2)}</pre>
+      ))}
+    </li>
+  );
+}
+
+/** Signed response actions for one Mac: issue (admins), history and results (everyone). */
+export function ResponseActions({ deviceId, isAdmin }: { deviceId: string; isAdmin: boolean }) {
+  const [items, setItems] = useState<ActionRecord[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notConfigured, setNotConfigured] = useState(false);
+  const [form, setForm] = useState<"kill" | "quarantine" | null>(null);
+  const [pid, setPid] = useState("");
+  const [start, setStart] = useState("");
+  const [path, setPath] = useState("");
+  const [sha, setSha] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const page = await api.deviceActions(deviceId);
+      if (!Array.isArray(page?.items)) throw new ApiError(500, "invalid_response", "unexpected response");
+      setItems(page.items); setError(null);
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "action_channel_not_configured") setNotConfigured(true);
+      else setError(e instanceof ApiError ? e.message : "Couldn't load actions.");
+    }
+  }, [deviceId]);
+  useEffect(() => { void load(); }, [load]);
+  // Refresh while anything is in flight.
+  const inFlight = items?.some((a) => a.status === "pending" || a.status === "delivered") ?? false;
+  useEffect(() => {
+    if (!inFlight) return;
+    const t = setInterval(() => void load(), 5000);
+    return () => clearInterval(t);
+  }, [inFlight, load]);
+
+  const send = async (action: ActionName, params: Record<string, unknown>, question: string) => {
+    if (!confirm(question)) return false;
+    setBusy(true);
+    try { await api.issueAction(deviceId, { action, params }); await load(); return true; } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Couldn't send the action."); return false;
+    } finally { setBusy(false); }
+  };
+  const cancel = async (a: ActionRecord) => {
+    if (!confirm(`Cancel "${ACTION_LABELS[a.action]}"?`)) return;
+    try { await api.cancelAction(a.id); } catch (e) { setError(e instanceof ApiError ? e.message : "Couldn't cancel."); }
+    await load();
+  };
+  const submitKill = async (e: FormEvent) => {
+    e.preventDefault();
+    const p = Number(pid), s = Number(start);
+    if (!Number.isInteger(p) || p < PID_MIN || p > PID_MAX) return setError(`Process ID must be between ${PID_MIN} and ${PID_MAX}.`);
+    if (!Number.isSafeInteger(s) || s < 1) return setError("Process start time must be a positive whole number (from the alert's process details).");
+    setError(null);
+    if (await send("kill_process", { pid: p, start_time: s }, `Kill process ${p}? The Mac only kills it if its start time still matches.`)) setForm(null);
+  };
+  const submitQuarantine = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!path.startsWith("/") || path.includes("/../") || path.length > 1024) return setError("Path must be an absolute path without '..'.");
+    if (!/^[0-9a-f]{64}$/.test(sha)) return setError("SHA-256 must be 64 lowercase hex characters.");
+    setError(null);
+    if (await send("quarantine_file", { path, sha256: sha }, `Quarantine ${path}? The Mac only moves it if its SHA-256 matches.`)) setForm(null);
+  };
+
+  if (notConfigured) {
+    return (
+      <Card>
+        <CardHeader title="Response actions" />
+        <EmptyState title="Response actions aren't enabled on this deployment">An administrator needs to set the action-signing key (scripts/set-action-signing-key.sh).</EmptyState>
+      </Card>
+    );
+  }
+  return (
+    <Card>
+      <CardHeader title="Response actions" description="Signed by the console and verified by the Mac before it acts. Each action runs at most once and expires after 10 minutes." />
+      {isAdmin && (
+        <CardBody className="space-y-3 border-b border-line">
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={busy} onClick={() => void send("collect_diagnostics", {}, "Collect diagnostics from this Mac?")}>Collect diagnostics</Button>
+            <Button disabled={busy} onClick={() => void send("collect_processes", {}, "List the processes running on this Mac?")}>List processes</Button>
+            <Button disabled={busy} variant="danger" onClick={() => void send("isolate", {}, "Isolate this Mac? It will only be able to reach this console until released.")}>Isolate from network</Button>
+            <Button disabled={busy} onClick={() => void send("release", {}, "Release this Mac from network isolation?")}>Release from isolation</Button>
+            <Button disabled={busy} variant="ghost" aria-expanded={form === "kill"} onClick={() => setForm(form === "kill" ? null : "kill")}>Kill process…</Button>
+            <Button disabled={busy} variant="ghost" aria-expanded={form === "quarantine"} onClick={() => setForm(form === "quarantine" ? null : "quarantine")}>Quarantine file…</Button>
+          </div>
+          {form === "kill" && (
+            <form onSubmit={(e) => void submitKill(e)} className="grid gap-2 sm:grid-cols-[1fr_2fr_auto] sm:items-end">
+              <label className="text-xs text-muted">Process ID<input className={input} inputMode="numeric" value={pid} onChange={(e) => setPid(e.target.value.trim())} /></label>
+              <label className="text-xs text-muted">Process start time (µs)<input className={input} inputMode="numeric" value={start} onChange={(e) => setStart(e.target.value.trim())} /></label>
+              <Button type="submit" variant="danger" disabled={busy}>Send kill</Button>
+            </form>
+          )}
+          {form === "quarantine" && (
+            <form onSubmit={(e) => void submitQuarantine(e)} className="grid gap-2 sm:grid-cols-[2fr_2fr_auto] sm:items-end">
+              <label className="text-xs text-muted">File path<input className={input} value={path} onChange={(e) => setPath(e.target.value)} /></label>
+              <label className="text-xs text-muted">SHA-256<input className={`${input} font-mono`} value={sha} onChange={(e) => setSha(e.target.value.trim().toLowerCase())} /></label>
+              <Button type="submit" variant="danger" disabled={busy}>Send quarantine</Button>
+            </form>
+          )}
+          {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+        </CardBody>
+      )}
+      {!isAdmin && error && <p role="alert" className="px-4 pt-3 text-sm text-danger">{error}</p>}
+      {items === null ? <p className="px-4 py-3 text-sm text-muted">Loading…</p> : items.length === 0 ? <EmptyState title="No actions yet" /> : (
+        <ul className="divide-y divide-line">{items.map((a) => <ActionRow key={a.id} a={a} isAdmin={isAdmin} onCancel={(x) => void cancel(x)}
+          onKill={(pid, start) => void send("kill_process", { pid, start_time: start }, `Kill process ${pid}? The Mac only kills it if its start time still matches.`)} />)}</ul>
+      )}
+    </Card>
+  );
+}

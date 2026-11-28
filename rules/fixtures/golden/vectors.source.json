@@ -1,0 +1,1152 @@
+{
+ "comment": "Hand-authored golden vectors. Expected outcomes are written from docs/detection/operator-semantics.md, not generated. Compile with scripts/compile_golden.py; Swift and Python both execute compiled.json.",
+ "defaults": {
+  "schema_version": 1,
+  "version": 1,
+  "platform": "macos",
+  "scope": "endpoint",
+  "title": "Golden vector",
+  "description": "Synthetic golden vector.",
+  "severity": "low",
+  "severity_rationale": "Test only.",
+  "confidence": "low",
+  "false_positives": [
+   "Synthetic"
+  ],
+  "required_capabilities": [],
+  "dedup_window_seconds": 300,
+  "action": "alert"
+ },
+ "vectors": [
+  {
+   "name": "three_valued_logic",
+   "rule": {
+    "id": "GOLD-001",
+    "match": {
+     "all": [
+      {
+       "field": "kind",
+       "op": "eq",
+       "value": "process.exec"
+      },
+      {
+       "any": [
+        {
+         "field": "process.signing_id",
+         "op": "eq",
+         "value": "com.example.tool"
+        },
+        {
+         "not": {
+          "field": "process.is_platform_binary",
+          "op": "eq",
+          "value": true
+         }
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "inputs": [
+    {
+     "event": {
+      "event_id": "a",
+      "kind": "process.exec",
+      "process": {
+       "signing_id": "com.example.tool"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "b",
+      "kind": "process.exec",
+      "process": {
+       "signing_id": "other",
+       "is_platform_binary": false
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "c",
+      "kind": "process.exec",
+      "process": {
+       "signing_id": "other",
+       "is_platform_binary": true
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "d",
+      "kind": "process.exec",
+      "process": {
+       "signing_id": null
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "e",
+      "kind": "process.exit",
+      "process": {}
+     }
+    },
+    {
+     "event": {
+      "event_id": "f",
+      "kind": "process.exec",
+      "process": {
+       "signing_id": "other",
+       "is_platform_binary": 0
+      }
+     }
+    }
+   ],
+   "expected": [
+    {
+     "result": "match",
+     "evidence": [
+      "a"
+     ]
+    },
+    {
+     "result": "match",
+     "evidence": [
+      "b"
+     ]
+    },
+    {
+     "result": "no_match",
+     "evidence": []
+    },
+    {
+     "result": "unknown",
+     "evidence": []
+    },
+    {
+     "result": "no_match",
+     "evidence": []
+    },
+    {
+     "result": "match",
+     "evidence": [
+      "f"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "string_ops_nfc_case",
+   "rule": {
+    "id": "GOLD-002",
+    "match": {
+     "any": [
+      {
+       "field": "process.executable_basename",
+       "op": "eq",
+       "value": "café"
+      },
+      {
+       "field": "process.executable_path",
+       "op": "prefix",
+       "value": "/tmp/",
+       "case_insensitive": true
+      },
+      {
+       "field": "process.executable_path",
+       "op": "suffix",
+       "value": ".APP/Contents/MacOS/x"
+      },
+      {
+       "field": "context.working_directory",
+       "op": "contains",
+       "value": "node_modules"
+      }
+     ]
+    }
+   },
+   "inputs": [
+    {
+     "event": {
+      "event_id": "a",
+      "process": {
+       "executable_basename": "café"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "b",
+      "process": {
+       "executable_basename": "Café",
+       "executable_path": "/TMP/x"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "c",
+      "process": {
+       "executable_basename": "z",
+       "executable_path": "/Apps/Y.app/Contents/MacOS/x"
+      },
+      "context": {
+       "working_directory": "/w"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "d",
+      "process": {
+       "executable_basename": "z",
+       "executable_path": "/a"
+      },
+      "context": {
+       "working_directory": "/p/node_modules/.bin"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "e",
+      "process": {
+       "executable_basename": "É",
+       "executable_path": "/Ìmp/"
+      }
+     }
+    }
+   ],
+   "expected": [
+    {
+     "result": "match",
+     "evidence": [
+      "a"
+     ]
+    },
+    {
+     "result": "match",
+     "evidence": [
+      "b"
+     ]
+    },
+    {
+     "result": "no_match",
+     "evidence": []
+    },
+    {
+     "result": "match",
+     "evidence": [
+      "d"
+     ]
+    },
+    {
+     "result": "unknown",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "name": "integers_and_types",
+   "rule": {
+    "id": "GOLD-003",
+    "match": {
+     "all": [
+      {
+       "field": "process.uid",
+       "op": "gte",
+       "value": 501
+      },
+      {
+       "field": "process.pid",
+       "op": "lt",
+       "value": 9223372036854775807
+      },
+      {
+       "field": "process.signing_flags",
+       "op": "in",
+       "value": [
+        0,
+        -9223372036854775808
+       ]
+      }
+     ]
+    }
+   },
+   "inputs": [
+    {
+     "event": {
+      "event_id": "a",
+      "process": {
+       "uid": 501,
+       "pid": 9223372036854775806,
+       "signing_flags": 0
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "b",
+      "process": {
+       "uid": 500,
+       "pid": 1,
+       "signing_flags": 0
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "c",
+      "process": {
+       "uid": 501,
+       "pid": 9223372036854775807,
+       "signing_flags": 0
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "d",
+      "process": {
+       "uid": "501",
+       "pid": 1,
+       "signing_flags": 0
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "e",
+      "process": {
+       "uid": 501,
+       "pid": 1,
+       "signing_flags": -9223372036854775808
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "f",
+      "process": {
+       "uid": 501,
+       "pid": 1
+      }
+     }
+    }
+   ],
+   "expected": [
+    {
+     "result": "match",
+     "evidence": [
+      "a"
+     ]
+    },
+    {
+     "result": "no_match",
+     "evidence": []
+    },
+    {
+     "result": "no_match",
+     "evidence": []
+    },
+    {
+     "result": "no_match",
+     "evidence": []
+    },
+    {
+     "result": "match",
+     "evidence": [
+      "e"
+     ]
+    },
+    {
+     "result": "unknown",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "name": "exists_never_unknown",
+   "rule": {
+    "id": "GOLD-004",
+    "match": {
+     "all": [
+      {
+       "field": "process.team_id",
+       "op": "exists",
+       "value": false
+      },
+      {
+       "field": "process.executable_path",
+       "op": "exists",
+       "value": true
+      }
+     ]
+    }
+   },
+   "inputs": [
+    {
+     "event": {
+      "event_id": "a",
+      "process": {
+       "executable_path": "/x"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "b",
+      "process": {
+       "executable_path": "/x",
+       "team_id": "ABCDE12345"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "c",
+      "process": {
+       "team_id": null
+      }
+     }
+    }
+   ],
+   "expected": [
+    {
+     "result": "match",
+     "evidence": [
+      "a"
+     ]
+    },
+    {
+     "result": "no_match",
+     "evidence": []
+    },
+    {
+     "result": "no_match",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "name": "ancestor_bounds",
+   "rule": {
+    "id": "GOLD-005",
+    "match": {
+     "all": [
+      {
+       "field": "kind",
+       "op": "eq",
+       "value": "process.exec"
+      },
+      {
+       "ancestor": {
+        "max_depth": 3,
+        "match": {
+         "field": "process.tool_family",
+         "op": "eq",
+         "value": "npm"
+        }
+       }
+      }
+     ]
+    }
+   },
+   "inputs": [
+    {
+     "event": {
+      "event_id": "a",
+      "kind": "process.exec"
+     },
+     "ancestry": {
+      "complete": true,
+      "chain": [
+       {
+        "tool_family": null
+       },
+       {
+        "tool_family": "npm"
+       }
+      ]
+     }
+    },
+    {
+     "event": {
+      "event_id": "b",
+      "kind": "process.exec"
+     },
+     "ancestry": {
+      "complete": true,
+      "chain": [
+       {
+        "tool_family": "brew"
+       },
+       {
+        "tool_family": "pip"
+       }
+      ]
+     }
+    },
+    {
+     "event": {
+      "event_id": "c",
+      "kind": "process.exec"
+     },
+     "ancestry": {
+      "complete": false,
+      "chain": [
+       {
+        "tool_family": "brew"
+       }
+      ]
+     }
+    },
+    {
+     "event": {
+      "event_id": "d",
+      "kind": "process.exec"
+     },
+     "ancestry": {
+      "complete": false,
+      "chain": [
+       {
+        "tool_family": "brew"
+       },
+       {
+        "tool_family": "brew"
+       },
+       {
+        "tool_family": "brew"
+       },
+       {
+        "tool_family": "npm"
+       }
+      ]
+     }
+    },
+    {
+     "event": {
+      "event_id": "e",
+      "kind": "process.exec"
+     }
+    },
+    {
+     "event": {
+      "event_id": "f",
+      "kind": "process.exec"
+     },
+     "ancestry": {
+      "complete": true,
+      "chain": [
+       {
+        "tool_family": "brew"
+       },
+       {}
+      ]
+     }
+    }
+   ],
+   "expected": [
+    {
+     "result": "match",
+     "evidence": [
+      "a"
+     ]
+    },
+    {
+     "result": "no_match",
+     "evidence": []
+    },
+    {
+     "result": "unknown",
+     "evidence": []
+    },
+    {
+     "result": "no_match",
+     "evidence": []
+    },
+    {
+     "result": "unknown",
+     "evidence": []
+    },
+    {
+     "result": "unknown",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "name": "ioc_sets_digest_and_domain",
+   "allow_fixture_digests": true,
+   "iocs": {
+    "exec-sha256": [
+     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ],
+    "exec-cdhash": [
+     "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "bad-domains": [
+     "evil.example",
+     "xn--bcher-kva.example"
+    ]
+   },
+   "rule": {
+    "id": "GOLD-006",
+    "match": {
+     "any": [
+      {
+       "field": "process.sha256",
+       "op": "in_ioc",
+       "value": "exec-sha256"
+      },
+      {
+       "field": "process.cdhash",
+       "op": "in_ioc",
+       "value": "exec-cdhash"
+      },
+      {
+       "field": "url.hostname",
+       "op": "in_ioc",
+       "value": "bad-domains"
+      }
+     ]
+    }
+   },
+   "inputs": [
+    {
+     "event": {
+      "event_id": "a",
+      "process": {
+       "sha256": null,
+       "cdhash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "b",
+      "process": {
+       "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "cdhash": null
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "c",
+      "process": {
+       "sha256": null,
+       "cdhash": null
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "d",
+      "process": {
+       "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+       "cdhash": "dddddddddddddddddddddddddddddddddddddddd"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "e",
+      "url": {
+       "hostname": "Login.Evil.Example."
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "f",
+      "url": {
+       "hostname": "evil.example.net"
+      },
+      "process": {
+       "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+       "cdhash": "dddddddddddddddddddddddddddddddddddddddd"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "g",
+      "url": {
+       "hostname": "XN--BCHER-KVA.example"
+      }
+     }
+    }
+   ],
+   "expected": [
+    {
+     "result": "match",
+     "evidence": [
+      "a"
+     ]
+    },
+    {
+     "result": "match",
+     "evidence": [
+      "b"
+     ]
+    },
+    {
+     "result": "unknown",
+     "evidence": []
+    },
+    {
+     "result": "unknown",
+     "evidence": []
+    },
+    {
+     "result": "match",
+     "evidence": [
+      "e"
+     ]
+    },
+    {
+     "result": "no_match",
+     "evidence": []
+    },
+    {
+     "result": "match",
+     "evidence": [
+      "g"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "missing_capability_is_unknown",
+   "capabilities": [
+    "process.exec"
+   ],
+   "rule": {
+    "id": "GOLD-007",
+    "required_capabilities": [
+     "process.exec",
+     "security.tcc"
+    ],
+    "match": {
+     "field": "kind",
+     "op": "eq",
+     "value": "security.tcc_modify"
+    }
+   },
+   "inputs": [
+    {
+     "event": {
+      "event_id": "a",
+      "kind": "security.tcc_modify"
+     }
+    }
+   ],
+   "expected": [
+    {
+     "result": "unknown",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "name": "count_window_late_duplicate_out_of_order",
+   "rule": {
+    "id": "GOLD-008",
+    "match": {
+     "field": "kind",
+     "op": "eq",
+     "value": "file.write"
+    },
+    "correlation": {
+     "type": "count",
+     "window_seconds": 60,
+     "threshold": 3,
+     "group_by": [
+      "device_id"
+     ]
+    }
+   },
+   "inputs": [
+    {
+     "event": {
+      "event_id": "e2",
+      "device_id": "d1",
+      "kind": "file.write",
+      "occurred_at": "2026-11-27T10:00:30Z"
+     }
+    },
+    {
+     "event": {
+      "event_id": "e1",
+      "device_id": "d1",
+      "kind": "file.write",
+      "occurred_at": "2026-11-27T10:00:00Z"
+     }
+    },
+    {
+     "event": {
+      "event_id": "x1",
+      "device_id": "d2",
+      "kind": "file.write",
+      "occurred_at": "2026-11-27T10:00:31Z"
+     }
+    },
+    {
+     "event": {
+      "event_id": "e3",
+      "device_id": "d1",
+      "kind": "file.write",
+      "occurred_at": "2026-11-27T10:01:00.000000999Z"
+     }
+    },
+    {
+     "event": {
+      "event_id": "e3",
+      "device_id": "d1",
+      "kind": "file.write",
+      "occurred_at": "2026-11-27T10:01:00Z"
+     }
+    },
+    {
+     "event": {
+      "event_id": "e4",
+      "device_id": "d1",
+      "kind": "file.write",
+      "occurred_at": "2026-11-27T10:01:00.000001Z"
+     }
+    },
+    {
+     "event": {
+      "event_id": "e5",
+      "device_id": "d1",
+      "kind": "file.write",
+      "occurred_at": "2026-11-27T10:05:00Z"
+     }
+    },
+    {
+     "event": {
+      "event_id": "e6",
+      "device_id": "d1",
+      "kind": "file.write",
+      "occurred_at": "2026-11-27T10:03:59Z"
+     }
+    },
+    {
+     "event": {
+      "event_id": "e7",
+      "device_id": "d1",
+      "kind": "file.write",
+      "occurred_at": "2026-11-27T10:05:00+00:00"
+     }
+    },
+    {
+     "event": {
+      "event_id": "e8",
+      "kind": "file.write",
+      "occurred_at": "2026-11-27T10:05:00Z"
+     }
+    },
+    {
+     "event": {
+      "event_id": "e9",
+      "device_id": "d1",
+      "kind": "file.read",
+      "occurred_at": "2026-11-27T10:05:00Z"
+     }
+    }
+   ],
+   "expected": [
+    {
+     "result": "no_match",
+     "evidence": []
+    },
+    {
+     "result": "no_match",
+     "evidence": []
+    },
+    {
+     "result": "no_match",
+     "evidence": []
+    },
+    {
+     "result": "match",
+     "evidence": [
+      "e1",
+      "e2",
+      "e3"
+     ]
+    },
+    {
+     "result": "no_match",
+     "evidence": []
+    },
+    {
+     "result": "match",
+     "evidence": [
+      "e2",
+      "e3",
+      "e4"
+     ]
+    },
+    {
+     "result": "no_match",
+     "evidence": []
+    },
+    {
+     "result": "unknown",
+     "evidence": []
+    },
+    {
+     "result": "unknown",
+     "evidence": []
+    },
+    {
+     "result": "unknown",
+     "evidence": []
+    },
+    {
+     "result": "no_match",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "name": "count_distinct_and_tie_order",
+   "rule": {
+    "id": "GOLD-009",
+    "match": {
+     "field": "kind",
+     "op": "eq",
+     "value": "process.exec"
+    },
+    "correlation": {
+     "type": "count",
+     "window_seconds": 10,
+     "threshold": 2,
+     "group_by": [
+      "device_id",
+      "process.uid"
+     ],
+     "distinct": "process.executable_path"
+    }
+   },
+   "inputs": [
+    {
+     "event": {
+      "event_id": "b",
+      "device_id": "d1",
+      "kind": "process.exec",
+      "occurred_at": "2026-11-27T10:00:00Z",
+      "process": {
+       "uid": 501,
+       "executable_path": "/x"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "a",
+      "device_id": "d1",
+      "kind": "process.exec",
+      "occurred_at": "2026-11-27T10:00:00Z",
+      "process": {
+       "uid": 501,
+       "executable_path": "/x"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "c",
+      "device_id": "d1",
+      "kind": "process.exec",
+      "occurred_at": "2026-11-27T10:00:00Z",
+      "process": {
+       "uid": 502,
+       "executable_path": "/y"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "B",
+      "device_id": "d1",
+      "kind": "process.exec",
+      "occurred_at": "2026-11-27T10:00:00Z",
+      "process": {
+       "uid": 501,
+       "executable_path": "/y"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "u",
+      "device_id": "d1",
+      "kind": "process.exec",
+      "occurred_at": "2026-11-27T10:00:01Z",
+      "process": {
+       "uid": 501
+      }
+     }
+    }
+   ],
+   "expected": [
+    {
+     "result": "no_match",
+     "evidence": []
+    },
+    {
+     "result": "no_match",
+     "evidence": []
+    },
+    {
+     "result": "no_match",
+     "evidence": []
+    },
+    {
+     "result": "match",
+     "evidence": [
+      "B",
+      "a"
+     ]
+    },
+    {
+     "result": "unknown",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "name": "sequence_order_window_once",
+   "rule": {
+    "id": "GOLD-010",
+    "match": {
+     "field": "kind",
+     "op": "in",
+     "value": [
+      "process.exec",
+      "persistence.add"
+     ]
+    },
+    "correlation": {
+     "type": "sequence",
+     "window_seconds": 120,
+     "group_by": [
+      "device_id"
+     ],
+     "steps": [
+      {
+       "field": "kind",
+       "op": "eq",
+       "value": "process.exec"
+      },
+      {
+       "field": "kind",
+       "op": "eq",
+       "value": "persistence.add"
+      }
+     ]
+    }
+   },
+   "inputs": [
+    {
+     "event": {
+      "event_id": "p1",
+      "device_id": "d1",
+      "kind": "persistence.add",
+      "occurred_at": "2026-11-27T10:01:00Z"
+     }
+    },
+    {
+     "event": {
+      "event_id": "x0",
+      "device_id": "d1",
+      "kind": "process.exec",
+      "occurred_at": "2026-11-27T09:58:59Z"
+     }
+    },
+    {
+     "event": {
+      "event_id": "x1",
+      "device_id": "d1",
+      "kind": "process.exec",
+      "occurred_at": "2026-11-27T10:00:00Z"
+     }
+    },
+    {
+     "event": {
+      "event_id": "p1",
+      "device_id": "d1",
+      "kind": "persistence.add",
+      "occurred_at": "2026-11-27T10:01:00Z"
+     }
+    },
+    {
+     "event": {
+      "event_id": "p2",
+      "device_id": "d1",
+      "kind": "persistence.add",
+      "occurred_at": "2026-11-27T10:01:30Z"
+     }
+    },
+    {
+     "event": {
+      "event_id": "p3",
+      "device_id": "d2",
+      "kind": "persistence.add",
+      "occurred_at": "2026-11-27T10:01:30Z"
+     }
+    },
+    {
+     "event": {
+      "event_id": "n1",
+      "device_id": "d1",
+      "kind": "file.write",
+      "occurred_at": "2026-11-27T10:01:31Z"
+     }
+    }
+   ],
+   "expected": [
+    {
+     "result": "no_match",
+     "evidence": []
+    },
+    {
+     "result": "unknown",
+     "evidence": []
+    },
+    {
+     "result": "match",
+     "evidence": [
+      "x1",
+      "p1"
+     ]
+    },
+    {
+     "result": "no_match",
+     "evidence": []
+    },
+    {
+     "result": "match",
+     "evidence": [
+      "x1",
+      "p2"
+     ]
+    },
+    {
+     "result": "no_match",
+     "evidence": []
+    },
+    {
+     "result": "no_match",
+     "evidence": []
+    }
+   ]
+  }
+ ]
+}

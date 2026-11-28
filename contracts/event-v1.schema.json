@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hachiman.dev/contracts/event-v1.schema.json",
+  "title": "Hachiman normalised event v1 (REQ-EPT-025)",
+  "type": "object",
+  "required": ["event_id", "schema_version", "platform", "source", "kind", "occurred_at", "observed_at"],
+  "properties": {
+    "event_id": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"},
+    "schema_version": {"const": 1},
+    "platform": {"enum": ["macos", "ios"]},
+    "source": {"enum": ["native_es", "inventory", "mobile_posture", "user_url_check", "approved_network_provider", "replay"]},
+    "kind": {"type": "string", "maxLength": 64},
+    "device_id": {"type": "string"},
+    "boot_id": {"type": "string"},
+    "occurred_at": {"$ref": "#/$defs/utc"},
+    "observed_at": {"$ref": "#/$defs/utc"},
+    "process": {
+      "type": "object",
+      "properties": {
+        "instance_id": {"type": "string"}, "pid": {"type": "integer"}, "pid_version": {"type": "integer"}, "uid": {"type": "integer"},
+        "executable_path": {"type": "string", "maxLength": 4096}, "executable_basename": {"type": ["string", "null"]},
+        "signing_id": {"type": "string"}, "team_id": {"type": "string"}, "signing_flags": {"type": "integer"},
+        "is_platform_binary": {"type": "boolean"},
+        "signature_status": {"enum": ["unsigned", "adhoc", "platform", "team_signed", "invalid", "unknown"]},
+        "cdhash": {"type": ["string", "null"], "pattern": "^[0-9a-f]{40}$"},
+        "sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
+        "tool_family": {"type": ["string", "null"], "enum": ["npm", "pip", "brew", "other", null]},
+        "is_newly_observed": {"type": "boolean"}
+      }
+    },
+    "enrichment": {"type": "object", "properties": {"algorithm": {"const": "sha256"}, "status": {"enum": ["pending", "verified", "unavailable", "skipped_platform_binary"]}, "source_exec_event_id": {"type": "string"}}},
+    "flags": {"type": "object"}
+  },
+  "$defs": {"utc": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$"}},
+  "additionalProperties": true
+}

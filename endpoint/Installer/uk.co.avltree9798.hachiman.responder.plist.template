@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!-- Hachiman live-shell helper (root). Starts nothing on its own: it only acts on a
+     console-signed shell_open forwarded by the daemon, verifies it itself, and
+     requires the local opt-in (sudo hachimanctl shell allow). __TEAM__ is filled in
+     by scripts/build-macos-local.sh. -->
+<dict>
+  <key>Label</key><string>uk.co.avltree9798.hachiman.responder</string>
+  <key>ProgramArguments</key>
+  <array><string>/Library/Application Support/Hachiman/bin/hachiman-responder</string></array>
+  <key>UserName</key><string>root</string>
+  <key>RunAtLoad</key><false/>
+  <key>KeepAlive</key><false/>
+  <key>ProcessType</key><string>Interactive</string>
+  <key>MachServices</key>
+  <dict>
+    <key>__TEAM__.uk.co.avltree9798.hachiman.responder.xpc</key><true/>
+  </dict>
+  <key>StandardErrorPath</key><string>/Library/Logs/Hachiman/hachiman-responder.log</string>
+</dict>
+</plist>

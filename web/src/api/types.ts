@@ -1,0 +1,62 @@
+export type Severity = "informational" | "low" | "medium" | "high" | "critical";
+export type AlertStatus = "open" | "acknowledged" | "resolved" | "false_positive";
+export type Platform = "macos" | "ios";
+
+export interface Page<T> { items: T[]; next_cursor: string | null }
+
+export interface AlertSummary {
+  id: string; device_id: string; platform: Platform; rule_id: string; rule_version: number; reported_severity: Severity;
+  confidence: string; first_seen_at: string; last_seen_at: string; count: number; status: AlertStatus; version: number;
+  summary: string; cloud_created_at: string;
+}
+export interface DeviceDetailData extends Device {
+  created_at: string;
+  connectivity: string | null;
+  coverage: { coverage?: Record<string, string>; counters?: Record<string, number> } | null;
+  posture: Record<string, string | number | boolean | null> | null;
+  recent_alerts: { id: string; rule_id: string; reported_severity: Severity; status: AlertStatus; summary: string; count: number; cloud_created_at: string }[];
+}
+export interface Note { id: string; author_id: string; text: string; created_at: string }
+export interface AlertDetailData extends AlertSummary { evidence: unknown; evidence_scope: string; notes: Note[] }
+
+export interface Device {
+  id: string; label: string | null; platform: Platform; os_version: string | null; agent_version: string | null; status: string;
+  last_seen_at: string | null; protection_status: string | null; protection_reason: string | null; fda_state: string | null;
+  fda_reported_verified_at: string | null; fda_valid_until: string | null; policy_version: string | null;
+  liveness: "live" | "stale" | "never" | "revoked"; current_protection: string; last_reported_protection: string;
+  receipt_age_seconds: number | null; reason: string | null; group?: GroupRef | null;
+}
+export type ActionName = "collect_diagnostics" | "collect_processes" | "isolate" | "release" | "kill_process" | "quarantine_file";
+export type ActionStatus = "pending" | "delivered" | "succeeded" | "failed" | "rejected" | "cancelled" | "expired";
+export interface ActionRecord {
+  id: string; device_id: string; group_id: string | null; action: ActionName; params: Record<string, unknown>; reason: string | null;
+  issued_by: string; status: ActionStatus; created_at: string; not_after: string; delivered_at: string | null; completed_at: string | null;
+  result: { status: string; detail: string | null; output: Record<string, unknown> | null } | null;
+}
+export interface RuleInfo { id: string; title: string; description: string; severity: Severity; confidence: string; platforms: string[]; attack: string[] }
+export interface PolicySettings { disabled_rules: string[]; severity_overrides: Record<string, Severity>; allow_live_shell: boolean }
+export interface GroupPolicy { scope: string; name: string; settings: PolicySettings; version: number; updated_at: string | null }
+export interface ShellSessionInfo {
+  id: string; device_id: string; opened_by: string; reason: string; status: "pending" | "active" | "closed"; close_reason: string | null;
+  command_id: string; created_at: string; expires_at: string; started_at: string | null; closed_at: string | null; bytes: number;
+}
+export interface GroupRef { id: string; name: string }
+export interface Group { id: string; name: string; description: string | null; device_count: number; created_at: string; updated_at: string }
+
+export interface Overview {
+  generated_at: string;
+  history: { day: string; state: "complete" | "pending"; counts?: { platform: Platform; severity: Severity; count: number }[] }[];
+  history_basis: string;
+  today: { day: string; count: number; exact: boolean; label: string; by_severity: Record<string, number>; by_platform: Record<string, number> };
+  unresolved: { count: number; exact: boolean; label: string };
+  devices: { exact: boolean; live: number; stale: number; current_protected: number; current_unknown: number };
+}
+
+export interface Incident {
+  id: string; correlation_rule_id: string; first_seen_at: string; last_seen_at: string; severity: Severity; status: AlertStatus;
+  version: number; summary: string; explanation: string; confidence: string; platforms: string; created_at: string;
+  alert_ids?: string[]; device_ids?: string[];
+}
+export interface Me { id: string; role: "admin" | "analyst" | "viewer"; email: string | null; deployment_id: string; profile: string }
+export interface AuditEntry { id: string; actor_type: string; actor_id: string; action: string; target_id: string | null; outcome: string; request_id: string; detail: string | null; created_at: string }
+export interface PolicyRow { epoch: number; version: number; digest: string; predecessor_digest: string | null; state: string; created_at: string }

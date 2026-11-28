@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Embedded into the executable's __TEXT,__info_plist section. HachimanTeamID is
+     intentionally empty: XPC refuses to connect (fail closed) until the release
+     pipeline sets it to the signing Team ID before codesigning. -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>uk.co.avltree9798.hachiman.daemon</string>
+  <key>CFBundleShortVersionString</key><string>1.0.0</string>
+  <key>HachimanTeamID</key><string></string>
+</dict>
+</plist>

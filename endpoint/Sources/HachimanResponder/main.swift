@@ -1,0 +1,82 @@
+import Darwin
+import Foundation
+import HachimanActions
+import HachimanIPC
+import HachimanResponse
+import HachimanSync
+
+// hachiman-responder: the root helper for response actions (kill process,
+// quarantine file, process list, live shell). It accepts connections only from
+// the daemon (pinned signature) and verifies every console-signed command itself
+// against its own root-owned trust. Live shell additionally needs this Mac's
+// local opt-in (sudo hachimanctl shell allow); input is verified chunk by chunk
+// and everything typed and printed is recorded by the console.
+
+guard geteuid() == 0 else {
+    FileHandle.standardError.write(Data("hachiman-responder must run as root (launchd)\n".utf8))
+    exit(78)
+}
+guard let team = Bundle.main.object(forInfoDictionaryKey: "HachimanTeamID") as? String, team.utf8.count == 10,
+    let daemonReq = try? PeerRequirement.daemon(teamID: team).requirementString
+else {
+    FileHandle.standardError.write(Data("hachiman-responder: no build-time team identity; refusing to start\n".utf8))
+    exit(78)
+}
+
+let dir: URL
+do { dir = try PrivateDirectory.ensure("/Library/Application Support/Hachiman/Responder") } catch {
+    FileHandle.standardError.write(Data("hachiman-responder: cannot create its private state directory\n".utf8))
+    exit(74)
+}
+let trust = RootTrustStore(path: dir.appending(path: "trust.json").path)
+let gate = PrivilegedGate(trust: trust, ledger: ReplayLedger(path: dir.appending(path: "replay.json").path))
+// The device credential belongs to the daemon's service account; read it as that owner.
+let serviceUID: uid_t = getpwnam("_hachiman").map { $0.pointee.pw_uid } ?? uid_t.max
+let credentials = FileCredentialStore(directory: "/Library/Application Support/Hachiman/daemon/fleet", owner: serviceUID)
+
+final class Busy: @unchecked Sendable {
+    private let lock = NSLock()
+    private var active = false
+    func claim() -> Bool { lock.withLock { if active { return false }; active = true; return true } }
+    func release() { lock.withLock { active = false } }
+}
+let busy = Busy()
+
+let vault = FileQuarantine(vault: dir.appending(path: "Quarantine"))
+
+let handler = PrivilegedRequestHandler(component: .responder, gate: gate, now: { Int64(Date().timeIntervalSince1970 * 1_000_000) }) { cmd in
+    switch cmd.action {
+    case .killProcess(let pid, let start):
+        try ProcessResponder().kill(pid: pid, expectedStartMicros: start)
+        return PrivilegedResult("process \(pid) terminated")
+    case .quarantineFile(let path, let sha):
+        let rec = try vault.quarantine(path: path, sha256: sha, commandID: cmd.id)
+        return PrivilegedResult("quarantined (\(rec.sizeBytes) bytes)")
+    case .collectProcesses:
+        return PrivilegedResult("process list collected", output: ProcessInventory.collect())
+    case .shellOpen(let sessionID, let maxSeconds):
+        guard ShellOptIn().isAllowed else { throw ResponseFailure.notOptedIn }
+        guard let t = try trust.load(), let stored = try? credentials.load(), stored.deviceID == t.deviceID,
+            let base = URL(string: "https://\(t.consoleHost)")
+        else { throw ResponseFailure.trustMissing }
+        guard busy.claim() else { throw ResponseFailure.sessionBusy }
+        let api = try APIClient(baseURL: base, transport: URLSessionTransport(allowedHost: t.consoleHost))
+        let session = ShellSession(
+            verifier: ShellInputVerifier(pin: t.pin, deviceID: t.deviceID, sessionID: sessionID),
+            transport: ConsoleShellTransport(api: api, credential: stored.credential, sessionID: sessionID),
+            maxSeconds: maxSeconds)
+        Task.detached {
+            let outcome = await session.run()
+            FileHandle.standardError.write(Data("hachiman-responder: session \(sessionID) ended: \(outcome.reason)\n".utf8))
+            busy.release()
+        }
+        return PrivilegedResult("shell session started")
+    default:
+        throw ResponseFailure.ioError  // unreachable: the handler only passes this component's actions
+    }
+}
+
+let listener = PrivilegedListener(machServiceName: HachimanIdentity.privilegedService(teamID: team, component: HachimanIdentity.responder),
+                                  daemonRequirement: daemonReq, handler: handler)
+listener.resume()
+withExtendedLifetime(listener) { dispatchMain() }

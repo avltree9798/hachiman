@@ -1,0 +1,288 @@
+import CoreLocation
+import HachimanDomain
+import HachimanMobileThreat
+import HachimanPosture
+import HachimanThreatIntel
+import SafariServices
+import SwiftUI
+import UIKit
+
+/// Hachiman mobile threat defence for iOS. Uses only Apple-sanctioned APIs:
+/// Safari content blocking, SMS filtering, device-integrity and network checks.
+/// No VPN tunnel, no traffic interception, and no scanning of other apps.
+@main
+struct HachimanMobileApp: App {
+    @State private var model = ProtectionModel()
+    @State private var fleet = FleetModel()
+    var body: some Scene {
+        WindowGroup {
+            TabView {
+                ProtectionView().tabItem { Label("Protection", systemImage: "shield.lefthalf.filled") }
+                CheckLinkView().tabItem { Label("Check a link", systemImage: "link") }
+                FleetView().tabItem { Label("Fleet", systemImage: "building.2") }
+                CoverageView().tabItem { Label("Coverage", systemImage: "info.circle") }
+            }
+            .environment(model)
+            .environment(fleet)
+            .task { await model.start() }
+            .onChange(of: model.lastScan) {
+                // Every completed scan reports to the console (no-op when not enrolled).
+                Task { await fleet.report(model.summary, safariOn: model.safariProtectionOn, wifiCheck: model.wifiAllowed) }
+            }
+        }
+    }
+}
+
+@MainActor @Observable
+final class ProtectionModel: NSObject, CLLocationManagerDelegate {
+    static let safariExtensionID = "uk.co.avltree9798.hachiman.companion.safari"
+
+    var summary = RiskSummary(findings: [])
+    var lastScan: Date?
+    var scanning = false
+    var safariProtectionOn: Bool?
+    var pack: IOCPack?
+    var wifiAllowed = false
+    private let location = CLLocationManager()
+
+    func start() async {
+        location.delegate = self
+        wifiAllowed = [.authorizedWhenInUse, .authorizedAlways].contains(location.authorizationStatus)
+        pack = SharedIndicators.loadPack()
+        await installProtectionData()
+        await scan()
+    }
+
+    /// Writes verified indicator data where the extensions can read it, rebuilds the Safari rules, and reloads them.
+    func installProtectionData() async {
+        guard let pack, let dir = SharedIndicators.container else { return }
+        let domains = Array(pack.sets[SharedIndicators.setID]?.entries ?? [])
+        if let rules = try? ContentBlockerRules.build(domains: domains), let url = SharedIndicators.blockerURL {
+            try? rules.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        }
+        if let bundled = Bundle.main.url(forResource: "bundled-iocs", withExtension: "json"), let data = try? Data(contentsOf: bundled) {
+            try? data.write(to: dir.appending(path: "iocs.json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        }
+        try? await SFContentBlockerManager.reloadContentBlocker(withIdentifier: Self.safariExtensionID)
+        safariProtectionOn = (try? await SFContentBlockerManager.stateOfContentBlocker(withIdentifier: Self.safariExtensionID))?.isEnabled
+    }
+
+    func scan() async {
+        scanning = true
+        defer { scanning = false }
+        var findings = DeviceIntegrity.assess(Probes.deviceIntegrity())
+        let wifi: NetworkRisk.WiFi = wifiAllowed ? await Probes.wifiSecurity() : .unknown
+        findings += NetworkRisk.assess(.init(tls: await Probes.tlsChecks(), proxyConfigured: Probes.proxyConfigured(), wifi: wifi))
+        if safariProtectionOn == false {
+            findings.append(Finding(
+                id: "web.safari_protection_off", category: .web, severity: .low, title: "Safari web protection is off",
+                detail: "Known phishing and malicious sites won't be blocked in Safari.",
+                remediation: "Settings › Apps › Safari › Extensions › Hachiman Web Protection › turn on."))
+        }
+        safariProtectionOn = (try? await SFContentBlockerManager.stateOfContentBlocker(withIdentifier: Self.safariExtensionID))?.isEnabled ?? safariProtectionOn
+        summary = RiskSummary(findings: findings)
+        lastScan = Date()
+    }
+
+    func requestWiFiChecks() { location.requestWhenInUseAuthorization() }
+
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        let allowed = [.authorizedWhenInUse, .authorizedAlways].contains(manager.authorizationStatus)
+        Task { @MainActor in
+            self.wifiAllowed = allowed
+            if allowed { await self.scan() }
+        }
+    }
+
+    var indicatorSummary: String {
+        guard let pack else { return "No indicator data. Web and SMS protection can't block anything." }
+        let n = pack.sets[SharedIndicators.setID]?.entries.count ?? 0
+        return pack.stale.isEmpty ? "\(n) malicious domain\(n == 1 ? "" : "s")" : "\(n) domains (some expired; update when online)"
+    }
+}
+
+// MARK: - Protection
+
+struct ProtectionView: View {
+    @Environment(ProtectionModel.self) var model
+    var body: some View {
+        NavigationStack {
+            List {
+                Section { RiskHeader(summary: model.summary, lastScan: model.lastScan, scanning: model.scanning) { Task { await model.scan() } } }
+                if !model.summary.findings.isEmpty {
+                    Section("Findings") { ForEach(model.summary.findings) { FindingRow(finding: $0) } }
+                }
+                Section("Protection") {
+                    ProtectionRow(title: "Safari web protection", symbol: "safari",
+                                  state: model.safariProtectionOn.map { $0 ? .on : .off } ?? .unknown,
+                                  help: "Blocks known phishing and malicious sites in Safari. Turn on in Settings › Apps › Safari › Extensions › Hachiman Web Protection.")
+                    ProtectionRow(title: "SMS link filtering", symbol: "message", state: .setup,
+                                  help: "Texts from unknown senders that link to known malicious sites go to Junk. Turn on in Settings › Apps › Messages › Unknown & Spam › SMS Filtering › Hachiman. iOS doesn't let apps read this setting.")
+                    ProtectionRow(title: "Network attack checks", symbol: "network.badge.shield.half.filled", state: .on,
+                                  help: "Detects intercepted encrypted traffic and configured proxies every time you scan.")
+                    ProtectionRow(title: "Wi-Fi security check", symbol: "wifi", state: model.wifiAllowed ? .on : .off,
+                                  help: "Flags open, unencrypted Wi-Fi. iOS requires location permission to read Wi-Fi details; Hachiman doesn't use or store your location.")
+                    if !model.wifiAllowed { Button("Allow Wi-Fi checks") { model.requestWiFiChecks() } }
+                }
+                Section("Threat data") { Text(model.indicatorSummary).font(.callout) }
+            }
+            .navigationTitle("Hachiman")
+            .refreshable { await model.scan() }
+        }
+    }
+}
+
+struct RiskHeader: View {
+    let summary: RiskSummary
+    let lastScan: Date?
+    let scanning: Bool
+    let onScan: () -> Void
+
+    var style: (String, Color) {
+        switch summary.level {
+        case .noIssuesFound: ("checkmark.shield.fill", .green)
+        case .low: ("shield.lefthalf.filled", .blue)
+        case .medium: ("exclamationmark.shield.fill", .orange)
+        case .high, .critical: ("xmark.shield.fill", .red)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 14) {
+                Image(systemName: style.0).font(.system(size: 44)).foregroundStyle(style.1).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(summary.headline).font(.headline)
+                    Text(summary.findings.isEmpty ? "Checks passed" : "\(summary.findings.count) finding\(summary.findings.count == 1 ? "" : "s")")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            HStack {
+                if let lastScan { Text("Scanned \(lastScan, style: .relative) ago").font(.caption).foregroundStyle(.secondary) }
+                Spacer()
+                Button(action: onScan) {
+                    if scanning { ProgressView() } else { Label("Scan now", systemImage: "arrow.clockwise") }
+                }
+                .buttonStyle(.borderedProminent).disabled(scanning)
+            }
+        }
+        .padding(.vertical, 6)
+    }
+}
+
+struct FindingRow: View {
+    let finding: Finding
+    var color: Color {
+        switch finding.severity {
+        case .critical, .high: .red
+        case .medium: .orange
+        default: .blue
+        }
+    }
+    var body: some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(finding.detail).font(.callout)
+                Label(finding.remediation, systemImage: "wrench.and.screwdriver").font(.callout).foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 4)
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(finding.title).font(.body.weight(.medium))
+                Text(finding.severity.rawValue.capitalized).font(.caption.weight(.semibold)).foregroundStyle(color)
+            }
+            .accessibilityLabel("\(finding.title), \(finding.severity.rawValue) severity")
+        }
+    }
+}
+
+struct ProtectionRow: View {
+    enum State { case on, off, setup, unknown }
+    let title: String
+    let symbol: String
+    let state: State
+    let help: String
+    var badge: (String, Color) {
+        switch state {
+        case .on: ("On", .green)
+        case .off: ("Off", .orange)
+        case .setup: ("Set up", .blue)
+        case .unknown: ("Unknown", .secondary)
+        }
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Label(title, systemImage: symbol)
+                Spacer()
+                Text(badge.0).font(.caption.weight(.semibold)).foregroundStyle(badge.1)
+            }
+            Text(help).font(.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Check a link
+
+struct CheckLinkView: View {
+    @Environment(ProtectionModel.self) var model
+    @State private var input = ""
+    @State private var last: URLCheckResult?
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Paste a link or domain", text: $input)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                    Button("Check") {
+                        last = model.pack.map { URLChecker(pack: $0, setID: SharedIndicators.setID).check(input) }
+                            ?? URLCheckResult(verdict: .unknown, hostname: nil, matchedIndicator: nil)
+                    }
+                    .disabled(input.isEmpty)
+                } footer: {
+                    Text("Checked on this device against the same threat data that protects Safari and Messages.")
+                }
+                if let r = last {
+                    Section("Result") {
+                        Text(Self.title(r.verdict)).font(.headline)
+                        if let h = r.hostname { LabeledContent("Domain", value: h) }
+                    }
+                }
+            }
+            .navigationTitle("Check a link")
+        }
+    }
+    static func title(_ v: URLCheckResult.Verdict) -> String {
+        switch v {
+        case .match: "Known malicious: don't open"
+        case .noMatch: "Not on the threat list (that doesn't guarantee it's safe)"
+        case .unknown: "Unknown: no threat data"
+        case .unsupported: "Can't check this input"
+        }
+    }
+}
+
+// MARK: - Coverage
+
+struct CoverageView: View {
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Protects against") {
+                    Text("Phishing and malicious sites in Safari")
+                    Text("Malicious links in texts from unknown senders")
+                    Text("Intercepted encrypted traffic and rogue proxies")
+                    Text("Open Wi-Fi, a missing passcode, jailbreaks and code injection")
+                }
+                Section("Limits of iOS") {
+                    Text("iOS doesn't let any app list or scan other installed apps.")
+                    Text("Web protection covers Safari. Other browsers and in-app browsers aren't covered without managed (MDM) network filtering.")
+                    Text("No findings means these checks passed. It isn't a guarantee that the device is uncompromised.")
+                }
+            }
+            .navigationTitle("Coverage")
+        }
+    }
+}

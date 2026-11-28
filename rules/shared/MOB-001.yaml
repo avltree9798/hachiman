@@ -1,0 +1,23 @@
+schema_version: 1
+id: MOB-001
+version: 1
+platform: [ios, macos]
+scope: endpoint
+title: User-submitted URL matches a signed malicious-domain indicator
+description: An explicitly submitted URL's canonical hostname (or a parent domain) matches a signed IOC set. This is not browsing history.
+severity: high
+severity_rationale: The user is about to visit a domain listed as malicious.
+confidence: medium
+false_positives:
+  - Shared hosting domains listed because of one tenant
+required_capabilities: [mobile.url_check]
+match:
+  all:
+    - field: kind
+      op: eq
+      value: url.check
+    - field: url.hostname
+      op: in_ioc
+      value: malicious-domains
+dedup_window_seconds: 3600
+action: alert

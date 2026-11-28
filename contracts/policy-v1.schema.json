@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hachiman.dev/contracts/policy-v1.schema.json",
+  "title": "Signed update records v1 (UPD-001..004). The envelope signs exact payload bytes.",
+  "$defs": {
+    "envelope": {"type": "object", "required": ["key_id", "payload", "signature"], "additionalProperties": false,
+      "properties": {"key_id": {"type": "string"}, "payload": {"type": "string", "contentEncoding": "base64"}, "signature": {"type": "string", "contentEncoding": "base64"}}},
+    "manifest": {"type": "object", "additionalProperties": false,
+      "required": ["type", "channel", "scope", "epoch", "sequence", "predecessor_digest", "issued_at", "expires_at", "min_agent_version", "content_digest", "content_size", "key_id"],
+      "properties": {"type": {"const": "hachiman.manifest.v1"}, "channel": {"enum": ["public", "deployment"]}, "scope": {"type": "string"},
+        "epoch": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "sequence": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+        "predecessor_digest": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"}, "issued_at": {"type": "string"}, "expires_at": {"type": "string"},
+        "min_agent_version": {"type": "string"}, "content_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "content_size": {"type": "integer", "minimum": 1, "maximum": 8388608}, "key_id": {"type": "string"}}},
+    "transition": {"type": "object", "additionalProperties": false,
+      "required": ["type", "channel", "scope", "previous_epoch", "epoch", "key_id", "public_key", "revoked_key_ids", "initial_manifest_digest"],
+      "properties": {"type": {"const": "hachiman.epoch_transition.v1"}, "channel": {"type": "string"}, "scope": {"type": "string"},
+        "previous_epoch": {"type": "integer", "minimum": 0}, "epoch": {"type": "integer", "minimum": 1}, "key_id": {"type": "string"},
+        "public_key": {"type": "string", "contentEncoding": "base64"}, "revoked_key_ids": {"type": "array", "items": {"type": "string"}},
+        "initial_manifest_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}}
+  },
+  "oneOf": [{"$ref": "#/$defs/envelope"}]
+}

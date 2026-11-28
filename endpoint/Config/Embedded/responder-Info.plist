@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Embedded into the executable's __TEXT,__info_plist section. HachimanTeamID is
+     intentionally empty: the helper refuses to start until a build sets it. -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>uk.co.avltree9798.hachiman.responder</string>
+  <key>CFBundleShortVersionString</key><string>1.0.0</string>
+  <key>HachimanTeamID</key><string></string>
+</dict>
+</plist>

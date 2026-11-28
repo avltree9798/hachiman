@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- TEMPLATE, NOT DEPLOYABLE AS IS (REQ-EPT-018).
+     Grants Full Disk Access (SystemPolicyAllFiles) ONLY to the signed Hachiman
+     Sensor system extension. The release pipeline (scripts/render_profiles.py)
+     replaces __TEAM_ID__ and the UUIDs with the release values and refuses to
+     render while placeholders remain. Profiles must be delivered by an
+     authorised, compatible MDM; a manually installed profile cannot grant FDA. -->
+<plist version="1.0">
+<dict>
+  <key>PayloadType</key><string>Configuration</string>
+  <key>PayloadVersion</key><integer>1</integer>
+  <key>PayloadIdentifier</key><string>uk.co.avltree9798.hachiman.pppc</string>
+  <key>PayloadUUID</key><string>__PROFILE_UUID__</string>
+  <key>PayloadDisplayName</key><string>Hachiman Sensor Full Disk Access</string>
+  <key>PayloadScope</key><string>System</string>
+  <key>PayloadContent</key>
+  <array>
+    <dict>
+      <key>PayloadType</key><string>com.apple.TCC.configuration-profile-policy</string>
+      <key>PayloadVersion</key><integer>1</integer>
+      <key>PayloadIdentifier</key><string>uk.co.avltree9798.hachiman.pppc.tcc</string>
+      <key>PayloadUUID</key><string>__PAYLOAD_UUID__</string>
+      <key>Services</key>
+      <dict>
+        <key>SystemPolicyAllFiles</key>
+        <array>
+          <dict>
+            <key>Identifier</key><string>uk.co.avltree9798.hachiman.sensor</string>
+            <key>IdentifierType</key><string>bundleID</string>
+            <key>CodeRequirement</key>
+            <string>anchor apple generic and identifier "uk.co.avltree9798.hachiman.sensor" and certificate leaf[subject.OU] = "__TEAM_ID__"</string>
+            <key>Authorization</key><string>Allow</string>
+            <key>Comment</key><string>Hachiman Sensor (EndpointSecurity system extension) only</string>
+          </dict>
+        </array>
+      </dict>
+    </dict>
+  </array>
+</dict>
+</plist>

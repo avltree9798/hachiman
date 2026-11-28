@@ -1,0 +1,1 @@
+{"format":"hachiman.iocpack.v1","sets":{"malicious-domains":{"confidence":"low","entries":["phish.example"],"expires_at":"2027-06-01T00:00:00Z","licence":"CC0-1.0","provenance":"PLACEHOLDER-example-domain-only-not-threat-intel","revoked":[],"type":"domain"}}}

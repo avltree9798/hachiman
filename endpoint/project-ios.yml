@@ -1,0 +1,138 @@
+# XcodeGen spec → HachimanMobile.xcodeproj (iOS mobile threat defence + extensions).
+name: HachimanMobile
+options:
+  bundleIdPrefix: uk.co.avltree9798.hachiman
+  deploymentTarget:
+    iOS: "26.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    DEVELOPMENT_TEAM: ""
+    TARGETED_DEVICE_FAMILY: "1"
+packages:
+  HachimanEndpoint:
+    path: .
+targets:
+  HachimanMobileApp:
+    type: application
+    platform: iOS
+    sources:
+      - Apps/HachimanMobileApp
+      - Apps/Shared
+      - path: Apps/Config/bundled-iocs.json
+        buildPhase: resources
+    dependencies:
+      - package: HachimanEndpoint
+        product: HachimanDomain
+      - package: HachimanEndpoint
+        product: HachimanThreatIntel
+      - package: HachimanEndpoint
+        product: HachimanPosture
+      - package: HachimanEndpoint
+        product: HachimanMobileThreat
+      - package: HachimanEndpoint
+        product: HachimanSync
+      - target: HachimanShareExtension
+      - target: HachimanSafariProtection
+      - target: HachimanSMSProtection
+    info:
+      path: Apps/Config/HachimanMobileApp-Info.plist
+      properties:
+        CFBundleDisplayName: Hachiman
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSLocationWhenInUseUsageDescription: Hachiman reads the current Wi-Fi network's security type to warn you about open networks. Your location isn't stored or shared.
+    entitlements:
+      path: Apps/Config/HachimanMobileApp.entitlements
+      properties:
+        com.apple.developer.default-data-protection: NSFileProtectionComplete
+        com.apple.security.application-groups: [group.uk.co.avltree9798.hachiman]
+        com.apple.developer.networking.wifi-info: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: uk.co.avltree9798.hachiman.companion
+  HachimanSafariProtection:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Apps/HachimanSafariProtection
+      - Apps/Shared
+      - path: Apps/Config/safari-rules.json
+        buildPhase: resources
+      - path: Apps/Config/bundled-iocs.json
+        buildPhase: resources
+    dependencies:
+      - package: HachimanEndpoint
+        product: HachimanDomain
+      - package: HachimanEndpoint
+        product: HachimanThreatIntel
+    info:
+      path: Apps/Config/HachimanSafariProtection-Info.plist
+      properties:
+        CFBundleDisplayName: Hachiman Web Protection
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.Safari.content-blocker
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ContentBlockerRequestHandler
+    entitlements:
+      path: Apps/Config/HachimanSafariProtection.entitlements
+      properties:
+        com.apple.security.application-groups: [group.uk.co.avltree9798.hachiman]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: uk.co.avltree9798.hachiman.companion.safari
+  HachimanSMSProtection:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Apps/HachimanSMSProtection
+      - Apps/Shared
+      - path: Apps/Config/bundled-iocs.json
+        buildPhase: resources
+    dependencies:
+      - package: HachimanEndpoint
+        product: HachimanDomain
+      - package: HachimanEndpoint
+        product: HachimanThreatIntel
+      - package: HachimanEndpoint
+        product: HachimanMobileThreat
+    info:
+      path: Apps/Config/HachimanSMSProtection-Info.plist
+      properties:
+        CFBundleDisplayName: Hachiman SMS Protection
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.identitylookup.message-filter
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).MessageFilterExtension
+    entitlements:
+      path: Apps/Config/HachimanSMSProtection.entitlements
+      properties:
+        com.apple.security.application-groups: [group.uk.co.avltree9798.hachiman]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: uk.co.avltree9798.hachiman.companion.sms
+  HachimanShareExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Apps/HachimanShareExtension
+      - path: Apps/Config/bundled-iocs.json
+        buildPhase: resources
+    dependencies:
+      - package: HachimanEndpoint
+        product: HachimanDomain
+      - package: HachimanEndpoint
+        product: HachimanThreatIntel
+    info:
+      path: Apps/Config/HachimanShareExtension-Info.plist
+      properties:
+        CFBundleDisplayName: Check with Hachiman
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: uk.co.avltree9798.hachiman.companion.share

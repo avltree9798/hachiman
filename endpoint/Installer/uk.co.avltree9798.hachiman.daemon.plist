@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!-- Hachiman daemon: a dedicated non-login, non-admin service account (REQ-EPT-030).
+     No root, no FDA, no ES entitlement. Installed by the reviewed installer to /Library/LaunchDaemons. -->
+<dict>
+  <key>Label</key><string>uk.co.avltree9798.hachiman.daemon</string>
+  <key>ProgramArguments</key>
+  <array><string>/Library/Application Support/Hachiman/bin/hachimand</string></array>
+  <key>UserName</key><string>_hachiman</string>
+  <key>GroupName</key><string>_hachiman</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>Umask</key><integer>63</integer>
+  <key>ProcessType</key><string>Background</string>
+  <key>MachServices</key>
+  <dict>
+    <key>uk.co.avltree9798.hachiman.daemon.ui</key><true/>
+    <key>uk.co.avltree9798.hachiman.daemon.sensor</key><true/>
+  </dict>
+  <key>StandardErrorPath</key><string>/Library/Logs/Hachiman/hachimand.log</string>
+</dict>
+</plist>

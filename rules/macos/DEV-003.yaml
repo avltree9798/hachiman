@@ -1,0 +1,35 @@
+schema_version: 1
+id: DEV-003
+version: 1
+platform: macos
+scope: endpoint
+title: AI coding agent descendant executes a newly observed unsigned binary
+description: >-
+  Verified attribution places a configured AI coding agent in the ancestry of
+  a process that executes a newly observed unsigned or ad-hoc binary.
+  Attribution needs a verified signing identity; names alone never qualify.
+severity: medium
+severity_rationale: Agent-driven execution of new unsigned code warrants review; it is often legitimate.
+confidence: low
+false_positives:
+  - Agents compiling and running test binaries at the user's request
+required_capabilities: [process.exec, process.ancestry]
+match:
+  all:
+    - field: kind
+      op: eq
+      value: process.exec
+    - field: context.tool_attribution.agent
+      op: exists
+      value: true
+    - field: context.tool_attribution.confidence
+      op: eq
+      value: high
+    - field: process.is_newly_observed
+      op: eq
+      value: true
+    - field: process.signature_status
+      op: in
+      value: [unsigned, adhoc]
+dedup_window_seconds: 3600
+action: alert

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- TEMPLATE, NOT DEPLOYABLE AS IS (REQ-EPT-018). Allows only the Hachiman
+     Sensor endpoint-security extension from the release Team ID. -->
+<plist version="1.0">
+<dict>
+  <key>PayloadType</key><string>Configuration</string>
+  <key>PayloadVersion</key><integer>1</integer>
+  <key>PayloadIdentifier</key><string>uk.co.avltree9798.hachiman.sysext</string>
+  <key>PayloadUUID</key><string>__PROFILE_UUID__</string>
+  <key>PayloadDisplayName</key><string>Hachiman Sensor System Extension</string>
+  <key>PayloadScope</key><string>System</string>
+  <key>PayloadContent</key>
+  <array>
+    <dict>
+      <key>PayloadType</key><string>com.apple.system-extension-policy</string>
+      <key>PayloadVersion</key><integer>1</integer>
+      <key>PayloadIdentifier</key><string>uk.co.avltree9798.hachiman.sysext.policy</string>
+      <key>PayloadUUID</key><string>__PAYLOAD_UUID__</string>
+      <key>AllowUserOverrides</key><true/>
+      <key>AllowedSystemExtensions</key>
+      <dict>
+        <key>__TEAM_ID__</key>
+        <array><string>uk.co.avltree9798.hachiman.sensor</string></array>
+      </dict>
+      <key>AllowedSystemExtensionTypes</key>
+      <dict>
+        <key>__TEAM_ID__</key>
+        <array><string>EndpointSecurityExtension</string></array>
+      </dict>
+    </dict>
+  </array>
+</dict>
+</plist>

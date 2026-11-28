@@ -1,0 +1,8 @@
+{
+  "name": "hachiman-fleet-tooling",
+  "private": true,
+  "description": "Pinned deployment tooling for the Python Worker (used by pywrangler).",
+  "devDependencies": {
+    "wrangler": "4.161.0"
+  }
+}

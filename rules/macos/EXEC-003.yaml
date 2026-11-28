@@ -1,0 +1,34 @@
+schema_version: 1
+id: EXEC-003
+version: 1
+platform: macos
+scope: endpoint
+title: Executable matches a curated malicious code identity
+description: >-
+  The executed image's native CDHash or verified file SHA-256 matches a
+  reviewed, signed IOC set. Either digest alone suffices; neither missing
+  digest suppresses the other. Interpreted script content is not covered.
+severity: high
+severity_rationale: A reviewed indicator match on the executing image is high-signal, subject to IOC quality.
+confidence: high
+false_positives:
+  - Misattributed or stale indicators in an IOC pack
+required_capabilities: [process.exec]
+attack: [T1204]
+match:
+  all:
+    - field: kind
+      op: eq
+      value: process.exec
+    - any:
+        - field: process.cdhash
+          op: in_ioc
+          value: exec-cdhash
+        - field: process.sha256
+          op: in_ioc
+          value: exec-sha256
+dedup_window_seconds: 3600
+action: alert
+recommended_next_steps:
+  - Review the process ancestry and any package-tool context
+  - Preserve local evidence; consider isolating the device manually

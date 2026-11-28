@@ -1,0 +1,357 @@
+openapi: 3.1.0
+info:
+  title: Hachiman Fleet API
+  version: 1.0.0
+  description: |
+    JSON over HTTPS only. Errors use {error:{code,message,request_id}}. Human routes need a verified
+    Cloudflare Access/OIDC JWT plus a CSRF header on mutations; device routes need a bearer device credential.
+servers:
+  - url: /api/v1
+paths:
+  /health:
+    get:
+      summary: Liveness only
+      x-actor: public
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /me:
+    get:
+      summary: Role and deployment identity
+      x-actor: human
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /enrolment-tokens:
+    post:
+      summary: Create single-use 10-minute enrolment token
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /devices/enrol:
+    post:
+      summary: Consume token; returns device ID and credential once
+      x-actor: enrolment
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /device/heartbeat:
+    post:
+      summary: Health, coverage, FDA verification state
+      x-actor: device
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /device/alerts/batch:
+    post:
+      summary: Idempotent alert batch; per-item receipts
+      x-actor: device
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /device/policy:
+    get:
+      summary: Signed policy history page; ETag/304
+      x-actor: device
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /device/credential/rotate:
+    post:
+      summary: Rotate with 1 h overlap
+      x-actor: device
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /devices:
+    get:
+      summary: Paginated devices with derived status (filters status, platform, group_id=<uuid>|none)
+      x-actor: human
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /devices/{id}:
+    get:
+      summary: Device detail and coverage
+      x-actor: human
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /devices/{id}/revoke:
+    post:
+      summary: Revoke credentials
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /alerts:
+    get:
+      summary: Paginated indexed alert list (filters include group_id=<uuid>|none)
+      x-actor: human
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /alerts/{id}:
+    get:
+      summary: Redacted evidence and notes
+      x-actor: human
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+    patch:
+      summary: Disposition with expected_version
+      x-actor: analyst
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /alerts/{id}/notes:
+    post:
+      summary: Add bounded note
+      x-actor: analyst
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /overview:
+    get:
+      summary: Bounded summaries
+      x-actor: human
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /incidents:
+    get:
+      summary: Paginated incidents
+      x-actor: human
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /incidents/{id}:
+    get:
+      summary: Incident detail
+      x-actor: human
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /incidents/{id}/status:
+    patch:
+      summary: Incident status with expected_version
+      x-actor: analyst
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /policies:
+    get:
+      summary: Policy history
+      x-actor: human
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+    post:
+      summary: Register externally signed, verified records
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /audit:
+    get:
+      summary: Paginated audit log
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /memberships:
+    get:
+      summary: List memberships
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+    post:
+      summary: Create membership
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /memberships/{id}:
+    patch:
+      summary: Change role/enabled
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /groups:
+    get:
+      summary: List groups with active device counts
+      x-actor: human
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+
+    post:
+      summary: Create group {name, description?}
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /groups/{id}:
+    patch:
+      summary: Rename or describe a group
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+
+    delete:
+      summary: Delete a group; its devices and alerts become ungrouped
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /devices/{id}/group:
+    put:
+      summary: Assign a device to a group, or null to ungroup
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /devices/{id}/actions:
+    post:
+      summary: Issue a signed response action {action, params, reason?} (macOS)
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+
+    get:
+      summary: Paginated response-action history for a device
+      x-actor: human
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /groups/{id}/actions:
+    post:
+      summary: Issue a signed action to every active macOS device in a group (max 50)
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /actions/{id}:
+    get:
+      summary: Response action detail and result
+      x-actor: human
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /actions/{id}/cancel:
+    post:
+      summary: Cancel an action that has not been delivered
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /device/action-key:
+    get:
+      summary: Public key the device pins to verify response actions
+      x-actor: device
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /device/commands:
+    get:
+      summary: Deliver pending signed commands (each once)
+      x-actor: device
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /device/commands/{id}/result:
+    post:
+      summary: Report a command result {status, detail?, output?}
+      x-actor: device
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /rules:
+    get:
+      summary: Endpoint rule catalog (ids, titles, default severities)
+      x-actor: human
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /group-policies:
+    get:
+      summary: Default and per-group policies
+      x-actor: human
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /group-policies/{scope}:
+    put:
+      summary: Replace a policy {settings, expected_version}; scope is default or a group id
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /device/config:
+    get:
+      summary: The device's effective policy, signed (hachiman.config)
+      x-actor: device
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /devices/{id}/shell-sessions:
+    post:
+      summary: Open a recorded live shell {reason}; needs policy, recent sign-in and local opt-in
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /shell-sessions/{id}:
+    get:
+      summary: Live shell session state
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /shell-sessions/{id}/input:
+    post:
+      summary: Send signed input {kind: data|resize}
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /shell-sessions/{id}/output:
+    get:
+      summary: Long-poll output after a sequence number
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /shell-sessions/{id}/close:
+    post:
+      summary: End a live shell session
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /shell-sessions/{id}/transcript:
+    get:
+      summary: Recorded input and output
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /device/shell/{id}/input:
+    get:
+      summary: Long-poll signed shell input for this device's session
+      x-actor: device
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /device/shell/{id}/output:
+    post:
+      summary: Append shell output {seq, data, eof?, exit_code?}
+      x-actor: device
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}

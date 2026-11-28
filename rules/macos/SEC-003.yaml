@@ -1,0 +1,23 @@
+schema_version: 1
+id: SEC-003
+version: 1
+platform: macos
+scope: endpoint
+title: Sensitive TCC permission change
+description: A TCC modification affected a sensitive service (full disk access, accessibility, screen capture, input monitoring). Contextual.
+severity: medium
+severity_rationale: Sensitive privacy permissions enable surveillance or tampering when abused.
+confidence: low
+false_positives:
+  - Users granting permissions to newly installed legitimate apps
+required_capabilities: [security.tcc]
+match:
+  all:
+    - field: kind
+      op: eq
+      value: security.tcc_modify
+    - field: security.tcc.service
+      op: in
+      value: [kTCCServiceSystemPolicyAllFiles, kTCCServiceAccessibility, kTCCServiceScreenCapture, kTCCServiceListenEvent, kTCCServicePostEvent]
+dedup_window_seconds: 3600
+action: alert

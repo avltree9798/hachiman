@@ -1,0 +1,156 @@
+"""Cloudflare Python Worker entrypoint: a thin adapter around api.app.App.
+
+All logic lives in runtime-independent modules covered by tests. This file only
+translates the Workers Request/Response objects and wires the scheduled jobs.
+
+M0 verification items (docs/operations/m0-checklist.md): the exact request
+body/header accessors and the Response status keyword are not shown in the
+Python Workers docs, so the helpers below try the documented SDK forms first
+and fail closed (400/500) instead of guessing.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import json
+from typing import Any
+
+from workers import Response, WorkerEntrypoint, fetch  # type: ignore[import-not-found]
+
+from api.app import App, Config
+from api.http import LARGE_BODY_BYTES, Request
+from auth.jwt import JwksCache, JwtVerifier
+from common import Clock
+from correlation.fleet import FleetCorrelator, load_fleet_rules
+from db import Database, run_migrations
+from services.overview import OverviewService
+from services.retention import RetentionService
+
+_JWKS: JwksCache | None = None  # per-isolate public-key cache only (no request identity)
+_MIGRATED = False  # per-isolate flag: pending Pyloquent migrations applied
+
+
+async def _fetch_json(url: str) -> Any:
+    resp = await fetch(url)
+    status = getattr(resp, "status", 200)
+    if status != 200:
+        raise RuntimeError(f"JWKS fetch failed with HTTP {status}")
+    return json.loads(await resp.text())
+
+
+def _config(env: Any) -> Config:
+    def get(name: str, default: str | None = None) -> str | None:
+        value = getattr(env, name, None)
+        return str(value) if value is not None else default
+
+    keys = json.loads(get("DEPLOYMENT_ROOT_KEYS", "{}") or "{}")
+    profile = get("PROFILE", "free")
+    if profile not in ("free", "paid"):
+        raise RuntimeError("PROFILE must be free or paid")
+    return Config(
+        deployment_id=get("DEPLOYMENT_ID") or "",
+        deployment_root_keys=keys,
+        app_origin=get("APP_ORIGIN") or "",
+        bootstrap_admin_subject=get("BOOTSTRAP_ADMIN_SUBJECT"),
+        bootstrap_admin_email=get("BOOTSTRAP_ADMIN_EMAIL"),
+        access_issuer=get("ACCESS_ISSUER"),
+        profile=profile,
+        admission_per_hour=int(get("ADMISSION_PER_HOUR", "60") or "60"),
+        action_key_id=get("ACTION_KEY_ID"),
+        action_signing_seed=_seed(get("ACTION_SIGNING_KEY")),
+    )
+
+
+def _seed(value: str | None) -> bytes | None:
+    """ACTION_SIGNING_KEY is a Worker secret: base64 of a raw 32-byte Ed25519 seed.
+    Anything malformed disables the action channel (fail closed)."""
+    if not value:
+        return None
+    try:
+        raw = base64.b64decode(value.strip(), validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    return raw if len(raw) == 32 else None
+
+
+def _verifier(env: Any) -> JwtVerifier | None:
+    global _JWKS
+    issuer = getattr(env, "ACCESS_ISSUER", None)
+    audience = getattr(env, "ACCESS_AUD", None)
+    if not issuer or not audience:
+        return None  # human routes then fail closed with 503
+    jwks_url = getattr(env, "JWKS_URL", None) or f"{issuer}/cdn-cgi/access/certs"
+    if _JWKS is None or _JWKS.url != jwks_url:
+        _JWKS = JwksCache(str(jwks_url), _fetch_json, ttl_seconds=600)
+    return JwtVerifier(issuer=str(issuer), audience=str(audience), jwks=_JWKS)
+
+
+async def _ensure_migrated(env: Any) -> None:
+    """Applies pending Pyloquent migrations once per isolate so a fresh
+    deployment works before the first cron tick. The runner is idempotent and
+    tracked; if another isolate wins a race this one retries on its next request."""
+    global _MIGRATED
+    if _MIGRATED:
+        return
+    try:
+        await run_migrations(env.DB)
+        _MIGRATED = True
+    except Exception as exc:
+        print(f"migrations deferred type={type(exc).__name__}")
+
+
+def _headers(request: Any) -> dict[str, str]:
+    out: dict[str, str] = {}
+    raw = request.headers
+    items = raw.items() if hasattr(raw, "items") else raw  # dict-like SDK headers or JS Headers iterator
+    for k, v in items:
+        out[str(k).lower()] = str(v)
+    return out
+
+
+async def _body(request: Any, headers: dict[str, str]) -> bytes:
+    declared = headers.get("content-length")
+    if declared is not None and declared.isdigit() and int(declared) > LARGE_BODY_BYTES:
+        return b"\0" * (LARGE_BODY_BYTES + 1)  # let the app answer 413 without reading the stream
+    if hasattr(request, "bytes"):
+        data = await request.bytes()
+        return bytes(data)
+    return (await request.text()).encode("utf-8")
+
+
+class Default(WorkerEntrypoint):  # type: ignore[misc]
+    async def fetch(self, request: Any) -> Any:
+        from urllib.parse import urlsplit
+
+        url = urlsplit(str(request.url))
+        headers = _headers(request)
+        method = str(request.method).upper()
+        body = await _body(request, headers) if method in ("POST", "PUT", "PATCH") else b""
+        await _ensure_migrated(self.env)
+        app = App(_config(self.env), binding=self.env.DB, clock=Clock(), verifier=_verifier(self.env))
+        resp = await app.handle(Request(method=method, path=url.path, query_string=url.query, headers=headers, body=body))
+        return Response(resp.body.decode("utf-8"), status=resp.status, headers=resp.headers)
+
+    async def scheduled(self, controller: Any, env: Any = None, ctx: Any = None) -> None:
+        """Bounded maintenance (REQ-CLD-022, REQ-CAP-006/010). Each job is capped
+        and resumable. Failures are logged by type only and retried next tick.
+
+        On a WorkerEntrypoint the bindings live on ``self.env``. The ``env``
+        argument is None in the Python runtime (verified locally on workerd)."""
+        global _MIGRATED
+        env = self.env
+        clock = Clock()
+        await run_migrations(env.DB)
+        _MIGRATED = True
+        jobs = [
+            ("rollup", lambda db: OverviewService(db, clock).rollup_closed_days(max_days=3)),
+            ("correlation", lambda db: FleetCorrelator(db, clock, load_fleet_rules()).run(max_alerts=200)),
+            ("retention", lambda db: RetentionService(db, clock).run(batch=90)),
+        ]
+        for name, job in jobs:
+            try:
+                result = await job(Database.from_binding(env.DB))
+                print(f"job={name} result={json.dumps(result, default=str)[:200]}")
+            except Exception as exc:
+                print(f"job={name} failed type={type(exc).__name__}")

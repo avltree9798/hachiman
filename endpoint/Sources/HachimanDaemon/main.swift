@@ -1,0 +1,120 @@
+import Darwin
+import Foundation
+import HachimanDaemonCore
+import HachimanDomain
+import HachimanIPC
+import HachimanRules
+import HachimanStore
+import HachimanSync
+
+// hachimand — dedicated non-root daemon (REQ-EPT-030). It owns the private
+// database, outbox and service credential. It has no root, FDA or ES entitlement.
+
+guard geteuid() != 0 else {
+    FileHandle.standardError.write(Data("hachimand must not run as root; use the installer-provisioned service account\n".utf8))
+    exit(78)  // EX_CONFIG
+}
+
+let config = DaemonConfiguration.load()
+let store: LocalStore
+do {
+    store = try LocalStore.open(at: StoreLocation(directory: config.dataDirectory))
+    try store.recoverInflight()
+} catch {
+    FileHandle.standardError.write(Data("hachimand: cannot open private store: \(error)\n".utf8))
+    exit(74)  // EX_IOERR
+}
+
+let rules: [Rule]
+do {
+    rules = try RuleBundle.decode(Data(contentsOf: URL(fileURLWithPath: config.ruleBundlePath))).rules
+} catch {
+    // Without rules the daemon still records events and health, but must not report protected.
+    FileHandle.standardError.write(Data("hachimand: rule bundle unavailable: \(error)\n".utf8))
+    rules = []
+}
+
+let health = HealthMonitor()
+let pipeline = DetectionPipeline(
+    store: store, rules: rules, deviceID: config.deviceID, iocs: .empty, capabilities: SensorCapabilities.macOSBaseline,
+    agents: .init([]), selfProcesses: [], platform: .macos)
+await pipeline.setProductionMode(true)
+
+// Fleet link: the device credential lives only in the daemon's private
+// directory (0600, owned by the service account). The enrolment token is never
+// stored; it arrives once over the authenticated admin XPC call.
+let osv = ProcessInfo.processInfo.operatingSystemVersion
+let fleet = FleetLink(
+    store: store, credentials: FileCredentialStore(directory: config.dataDirectory + "/fleet"),
+    transportFactory: { URLSessionTransport(allowedHost: $0) },
+    agentVersion: (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0.0.0",
+    osVersion: "\(osv.majorVersion).\(osv.minorVersion).\(osv.patchVersion)")
+// Response actions: isolation is enforced by the network filter extension and
+// kill/quarantine by the sensor. Each connection pins that component's code
+// signature; the component re-verifies the console's signature itself. If a
+// component isn't installed the Mac reports the action as unavailable.
+func component(_ identifier: String, unavailable: String) -> PrivilegedComponentClient {
+    let team = (Bundle.main.object(forInfoDictionaryKey: "HachimanTeamID") as? String) ?? ""
+    let req = (try? PeerRequirement(teamID: team, identifier: identifier))?.requirementString ?? ""
+    return PrivilegedComponentClient(service: HachimanIdentity.privilegedService(teamID: team, component: identifier),
+                                     requirement: req, unavailableCode: unavailable)
+}
+let policy = PolicyApplier(store: store, link: fleet, pipeline: pipeline)
+await policy.restore()
+let executor = CommandExecutor(
+    store: store, health: health, link: fleet,
+    isolation: component(HachimanIdentity.netfilter, unavailable: "isolation_unavailable"),
+    responder: component(HachimanIdentity.responder, unavailable: "responder_unavailable"),
+    shell: component(HachimanIdentity.responder, unavailable: "responder_unavailable"),
+    shellAllowed: { await policy.current?.allowLiveShell == true })
+let fleetSync = FleetSync(link: fleet, health: health, store: store, executor: executor, policy: policy)
+
+let uiHandler = UIRequestHandler(
+    store: store, statusProvider: { await health.current() },
+    adminCheck: { UserAuthorisation.isAdmin(uid: $0) }, readerCheck: { UserAuthorisation.isAuthorisedReader(uid: $0, extra: config.authorisedReaderUIDs) },
+    fleet: fleet)
+
+let uiService = DaemonXPCService(name: XPCServices.ui, requirement: config.uiRequirement) { data, uid in
+    do {
+        let req = try UIRequest.decode(data)
+        return try await uiHandler.handle(req, peerUID: uid).canonicalData()
+    } catch HandlerError.forbidden {
+        return XPCServices.errorReply("forbidden")
+    } catch {
+        return XPCServices.errorReply("invalid_request")
+    }
+}
+
+let sensorService = DaemonXPCService(name: XPCServices.sensor, requirement: config.sensorRequirement) { data, _ in
+    await SensorMessageRouter.route(data, pipeline: pipeline, health: health)
+}
+
+uiService.resume()
+sensorService.resume()
+
+// Health is re-evaluated at least every 60 s (REQ-EPT-019), and every
+// transition is written durably as a HEALTH-001 event (REQ-EPT-021).
+let monitorTask = Task.detached {
+    while !Task.isCancelled {
+        await health.tick(store: store)
+        _ = try? store.enforceEventRetention(maxBytes: 1 << 30, maxAgeMicros: 7 * 86_400 * 1_000_000, nowMicros: UTCTimestamp.micros(Date()))
+        try? await Task.sleep(for: .seconds(30))
+    }
+}
+
+// Fleet sync: heartbeat (15 min ± jitter, immediately on a status change) and
+// outbox upload (60 s). A no-op while unenrolled; failures only back off.
+let syncTask = Task.detached {
+    while !Task.isCancelled {
+        await fleetSync.tick(nowSeconds: Int64(Date().timeIntervalSince1970))
+        try? await Task.sleep(for: .seconds(15))
+    }
+}
+
+// This file has top-level `await`, so it is an async main: the Swift runtime is
+// already draining the main queue. dispatchMain() here aborts the process
+// ("dispatch_main called from a block on the main queue"). Park this task instead;
+// the XPC listeners and the detached loops above keep running.
+while true {
+    try? await Task.sleep(for: .seconds(3600))
+}

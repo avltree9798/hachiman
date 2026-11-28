@@ -1,0 +1,35 @@
+schema_version: 1
+id: FLEET-001
+version: 1
+platform: [macos, ios]
+scope: fleet
+title: Same high-confidence IOC observed on multiple enrolled devices
+description: >-
+  Groups already-generated, redacted alerts that carry the same typed indicator
+  (SHA-256, CDHash or domain) from at least two distinct enrolled devices
+  within 24 hours. Co-occurrence alone does not prove cross-device infection.
+severity: high
+severity_rationale: A shared verified indicator across devices warrants coordinated triage.
+confidence: medium
+false_positives:
+  - A widely distributed but misclassified indicator in an IOC pack
+  - Shared test fixtures deployed to several machines
+required_capabilities: []
+dedup_window_seconds: 86400
+action: alert
+fleet:
+  type: distinct_devices
+  window_seconds: 86400
+  min_devices: 2
+  group_by: [alert.ioc]
+  match:
+    all:
+      - field: alert.confidence
+        op: eq
+        value: high
+      - field: alert.ioc
+        op: exists
+        value: true
+recommended_next_steps:
+  - Review each constituent alert's local evidence on the affected devices
+  - Check the indicator's provenance in the IOC pack
