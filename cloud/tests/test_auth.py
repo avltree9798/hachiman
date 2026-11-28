@@ -109,7 +109,7 @@ async def test_unknown_kid_refreshes_once_then_fails(verifier, fetcher):
 async def test_key_rotation_picked_up(verifier, fetcher):
     await verifier.verify(sign(claims()))
     fetcher.keys = [jwk(KEY, "k1"), jwk(OTHER, "k2")]
-    verifier.jwks._last_refresh_attempt = 0  # allow refresh
+    verifier.jwks._last_refresh_attempt = float("-inf")  # never refreshed (0 would depend on machine uptime)
     c = await verifier.verify(sign(claims(), key=OTHER, kid="k2"))
     assert c["sub"] == "user-1"
 
