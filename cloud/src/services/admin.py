@@ -167,9 +167,12 @@ class AdminService:
     async def get_device(self, device_id: str) -> dict[str, Any]:
         if not is_uuid(device_id):
             raise not_found()
-        row = await self.db.table("devices").select(*DEVICE_COLUMNS, "coverage_json", "posture_json").where("id", device_id).first()
+        row = await self.db.table("devices").select(*DEVICE_COLUMNS, "coverage_json", "posture_json", "push_token", "push_last_sent_at",
+                                                    "push_last_result").where("id", device_id).first()
         if row is None:
             raise not_found()
+        push = {"registered": row.pop("push_token") is not None, "last_sent_at": row.pop("push_last_sent_at"),
+                "last_result": row.pop("push_last_result")}
         coverage = json.loads(row.pop("coverage_json") or "{}")
         posture = json.loads(row.pop("posture_json") or "null")
         # Bounded, index-backed (alerts.device_id + cloud_created_at); no evidence bodies.
@@ -184,7 +187,7 @@ class AdminService:
             .get()
         )
         groups = await GroupService(self.db, self.clock).names()
-        return {**self._decorate(row, groups), "coverage": coverage, "posture": posture, "recent_alerts": recent}
+        return {**self._decorate(row, groups), "coverage": coverage, "posture": posture, "recent_alerts": recent, "push": push}
 
     async def list_audit(self, params: dict[str, Any]) -> dict[str, Any]:
         if set(params) - {"limit", "cursor"}:

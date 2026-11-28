@@ -22,6 +22,7 @@ from services.alerts import AlertService
 from services.attest import AttestService
 from services.commands import CommandService
 from services.content_lists import ContentListService
+from services.push import ApnsSigner, PushService
 from services.devices import DeviceService
 from services.group_policies import GroupPolicyService
 from services.groups import GroupService
@@ -55,6 +56,11 @@ class Config:
     app_attest_allow_development: bool = False  # accept development-signed builds (appattestdevelop)
     app_attest_root_pem: str | None = None  # tests only; production uses Apple's pinned root
     abusech_auth_key: str | None = None  # Worker secret; enables the malicious-host feed
+    apns_auth_key: str | None = None  # Worker secret: the team's APNs .p8 key (PEM)
+    apns_key_id: str | None = None
+    apns_team_id: str | None = None
+    apns_topic: str | None = None  # the iOS app's bundle ID
+    apns_send: Any = None  # (url, headers, body) -> (status, text); the Worker's fetch
 
     @property
     def max_batch(self) -> int:
@@ -641,3 +647,32 @@ async def device_list_chunk(app: App, ctx: Ctx) -> Response:
 async def device_threat_hosts(app: App, ctx: Ctx) -> Response:
     svc = ContentListService(ctx.db, app.clock, app.commands(ctx))
     return ok(ctx, await svc.threat_page(ctx.actor["device"]["id"], ctx.params.get("after")))
+
+
+# ------------------------------------------------------------------ on-demand scans (iOS silent push)
+
+
+def push(app: App, ctx: Ctx) -> PushService:
+    c = app.config
+    signer = None
+    if c.apns_auth_key and c.apns_key_id and c.apns_team_id:
+        try:
+            signer = ApnsSigner(key_pem=c.apns_auth_key, key_id=c.apns_key_id, team_id=c.apns_team_id)
+        except ValueError:
+            print("apns key rejected")  # never the key itself
+    return PushService(ctx.db, app.clock, signer=signer, topic=c.apns_topic, send=c.apns_send)
+
+
+@route("POST", "/device/push-token", "device")
+async def device_push_token(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await push(app, ctx).register(ctx.actor["device"], ctx.body()))
+
+
+@route("POST", "/devices/" + UUID + "/scan", "human", ADMIN)
+async def scan_device(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await push(app, ctx).scan_device(ctx.match["id"], actor_id=member_id(ctx), request_id=ctx.request_id))
+
+
+@route("POST", "/scans", "human", ADMIN)
+async def scan_fleet(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await push(app, ctx).scan_fleet(ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id))

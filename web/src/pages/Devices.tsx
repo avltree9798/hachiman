@@ -26,6 +26,17 @@ export function Devices({ isAdmin, initialGroup = "" }: { isAdmin: boolean; init
   const createToken = async () => {
     try { setToken(await api.createEnrolmentToken()); setCopied(false); } catch (e) { setError(e instanceof ApiError ? e.message : "Couldn't create a token."); }
   };
+  const [notice, setNotice] = useState<string | null>(null);
+  const scanAll = async () => {
+    setNotice(null);
+    try {
+      const r = await api.scanFleet(group && group !== "none" ? group : undefined);
+      setNotice(`Scan requested on ${r.sent} iPhone${r.sent === 1 ? "" : "s"}` + (r.failed ? `; ${r.failed} failed (see each device)` : "")
+        + (r.skipped_recent ? `; ${r.skipped_recent} skipped (asked less than a minute ago)` : "")
+        + (r.over_limit ? ". Only the first 40 were asked; pick a group for the rest." : ".")
+        + " Results appear as the phones report.");
+    } catch (e) { setError(e instanceof ApiError ? e.message : "Couldn't request scans."); }
+  };
   const revoke = async (id: string, label: string) => {
     if (!confirm(`Revoke ${label}? It stops syncing immediately and must be re-enrolled.`)) return;
     try { await api.revokeDevice(id); await list.reload(); } catch { setError("Couldn't revoke the device."); }
@@ -34,9 +45,15 @@ export function Devices({ isAdmin, initialGroup = "" }: { isAdmin: boolean; init
   return (
     <>
       <PageHeader title="Devices" description="A device shows as protected only while its last Full Disk Access verification is fresh."
-        actions={isAdmin && <Button variant="primary" onClick={() => void createToken()}>Enrol a device</Button>} />
+        actions={isAdmin && (
+          <span className="flex gap-2">
+            <Button onClick={() => void scanAll()}>{group && group !== "none" ? "Scan this group's iPhones" : "Scan all iPhones"}</Button>
+            <Button variant="primary" onClick={() => void createToken()}>Enrol a device</Button>
+          </span>
+        )} />
       <Page>
         <ErrorState error={error ?? list.error} onRetry={list.error ? list.reload : undefined} />
+        {notice && <p role="status" className="text-sm">{notice}</p>}
         {token && (
           <Card>
             <CardHeader title="Enrolment token" description={`Single use. Expires ${shortTime(token.expires_at)}. It is shown only once; it isn't stored in plain text.`} />

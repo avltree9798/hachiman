@@ -48,7 +48,8 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSLocationWhenInUseUsageDescription: Hachiman reads the current Wi-Fi network's security type to warn you about open networks. Your location isn't stored or shared.
         # Background app refresh: iOS periodically wakes Hachiman to scan and report, even when it's closed.
-        UIBackgroundModes: [fetch]
+        # remote-notification: the console's silent "scan now" push wakes the app.
+        UIBackgroundModes: [fetch, remote-notification]
         BGTaskSchedulerPermittedIdentifiers: [uk.co.avltree9798.hachiman.companion.refresh]
     entitlements:
       path: Apps/Config/HachimanMobileApp.entitlements
@@ -56,6 +57,7 @@ targets:
         com.apple.developer.default-data-protection: NSFileProtectionComplete
         com.apple.security.application-groups: [group.uk.co.avltree9798.hachiman]
         com.apple.developer.devicecheck.appattest-environment: development
+        aps-environment: development
         com.apple.developer.networking.wifi-info: true
     settings:
       base:

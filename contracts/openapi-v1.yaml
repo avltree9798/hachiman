@@ -439,6 +439,27 @@ paths:
       responses:
         '200': {description: OK}
         default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /device/push-token:
+    post:
+      summary: Register this iPhone's APNs token for on-demand scans
+      x-actor: device
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /devices/{id}/scan:
+    post:
+      summary: Ask one iPhone to scan now (silent push)
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /scans:
+    post:
+      summary: Ask every active iPhone (or a group) to scan now
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
   /device/unenrol:
     post:
       summary: Local unenrolment: revoke this device's credential (audited)

@@ -21,3 +21,23 @@ public struct ReportGate: Sendable {
         return true
     }
 }
+
+/// On-demand scans requested by the console through an APNs background push. The
+/// push is only a wake-up: the app reads nothing from it except that it is a scan
+/// request, then runs its normal scan, report and list sync.
+public enum OnDemandScan {
+    public static let minimumGap: TimeInterval = 60
+
+    public static func isScanRequest(_ userInfo: [AnyHashable: Any]) -> Bool {
+        (userInfo["hachiman"] as? [String: Any])?["action"] as? String == "scan"
+    }
+
+    /// Hex form of the APNs device token, as the console expects it.
+    public static func tokenHex(_ token: Data) -> String { token.map { String(format: "%02x", $0) }.joined() }
+
+    /// Skips a request arriving within a minute of the last on-demand scan.
+    public static func shouldRun(lastRun: Date?, now: Date) -> Bool {
+        guard let lastRun else { return true }
+        return now.timeIntervalSince(lastRun) >= minimumGap || now < lastRun
+    }
+}

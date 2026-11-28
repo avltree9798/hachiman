@@ -117,6 +117,12 @@ export class ApiClient {
   publishContentList(listId: string) {
     return Promise.resolve().then(() => this.request<{ id: string; version: number; published_at: string }>("POST", `/content-lists/${id(listId)}/publish`, {}));
   }
+  scanDevice(deviceId: string) {
+    return Promise.resolve().then(() => this.request<{ result: string; apns_status: number }>("POST", `/devices/${id(deviceId)}/scan`, {}));
+  }
+  scanFleet(groupId?: string) {
+    return this.request<{ sent: number; failed: number; skipped_recent: number; over_limit: boolean }>("POST", "/scans", groupId ? { group_id: id(groupId) } : {});
+  }
   audit(cursor?: string) { return this.request<Page<AuditEntry>>("GET", `/audit${query({ cursor })}`); }
 }
 

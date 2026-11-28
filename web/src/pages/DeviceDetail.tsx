@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "../api/client";
+import { pushResultText } from "../lib/scan";
 import type { DeviceDetailData } from "../api/types";
 import { AlertStatusBadge, Badge, SeverityBadge, StatusBadge, type Tone } from "../components/Badge";
 import { Button } from "../components/Button";
@@ -34,6 +35,7 @@ function Facts({ rows }: { rows: [string, React.ReactNode][] }) {
 export function DeviceDetail({ id, isAdmin }: { id: string; isAdmin: boolean }) {
   const [d, setD] = useState<DeviceDetailData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [scanNote, setScanNote] = useState<string | null>(null);
   const load = useCallback(async () => {
     try { setD(await api.device(id)); setError(null); } catch (e) { setError(e instanceof ApiError ? e.message : "Couldn't load this device."); }
   }, [id]);
@@ -59,6 +61,14 @@ export function DeviceDetail({ id, isAdmin }: { id: string; isAdmin: boolean }) 
       {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
     </select>
   ) : (d.group?.name ?? "Ungrouped");
+  const scanNow = async () => {
+    setScanNote(null);
+    try {
+      const out = await api.scanDevice(d.id);
+      setScanNote(pushResultText(out.result));
+      await load();
+    } catch (e) { setScanNote(e instanceof ApiError ? e.message : "Couldn't request a scan."); }
+  };
   const revoke = async () => {
     if (!confirm("Revoke this device? It stops reporting immediately and must be re-enrolled.")) return;
     try { await api.revokeDevice(d.id); await load(); } catch { setError("Couldn't revoke the device."); }
@@ -68,9 +78,21 @@ export function DeviceDetail({ id, isAdmin }: { id: string; isAdmin: boolean }) 
     <>
       <PageHeader back={back} title={d.label ?? `${ios ? "iPhone" : "Mac"} ${d.id.slice(0, 8)}`}
         description={<span className="inline-flex flex-wrap items-center gap-2"><StatusBadge view={view} /><span className="text-xs text-muted">{view.detail}</span></span>}
-        actions={isAdmin && d.status === "active" && <Button variant="danger" onClick={() => void revoke()}>Revoke</Button>} />
+        actions={isAdmin && d.status === "active" && (
+          <span className="flex gap-2">
+            {ios && <Button onClick={() => void scanNow()} disabled={!d.push?.registered}
+              title={d.push?.registered ? undefined : "This iPhone hasn't registered for pushes yet. Open the app once."}>Scan now</Button>}
+            <Button variant="danger" onClick={() => void revoke()}>Revoke</Button>
+          </span>
+        )} />
       <Page>
         <ErrorState error={error} />
+        {ios && (scanNote || d.push?.last_sent_at) && (
+          <p role="status" className="text-sm text-muted">
+            {scanNote ?? `Last scan request ${relative(d.push?.last_sent_at)}: ${pushResultText(d.push?.last_result)}`}
+            {" "}Last report {relative(d.last_seen_at)}.
+          </p>
+        )}
         <div className="grid gap-3 lg:grid-cols-3">
           <div className="space-y-3 lg:col-span-2">
             {ios ? (

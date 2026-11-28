@@ -19,3 +19,24 @@ struct BackgroundRefreshTests {
         #expect(first && !again && next && !none)
     }
 }
+
+@Suite("On-demand scan push")
+struct OnDemandScanTests {
+    @Test func recognisesOnlyScanRequests() {
+        #expect(OnDemandScan.isScanRequest(["aps": ["content-available": 1], "hachiman": ["action": "scan", "request_id": "x"]]))
+        #expect(!OnDemandScan.isScanRequest(["aps": ["content-available": 1]]))
+        #expect(!OnDemandScan.isScanRequest(["hachiman": ["action": "kill"]]))
+        #expect(!OnDemandScan.isScanRequest(["hachiman": "scan"]))
+    }
+
+    @Test func tokenIsLowercaseHex() {
+        #expect(OnDemandScan.tokenHex(Data([0x00, 0xab, 0xff])) == "00abff")
+    }
+
+    @Test func ignoresRepeatsWithinAMinute() {
+        let t = Date(timeIntervalSince1970: 1_000_000)
+        #expect(OnDemandScan.shouldRun(lastRun: nil, now: t))
+        #expect(!OnDemandScan.shouldRun(lastRun: t, now: t.addingTimeInterval(30)))
+        #expect(OnDemandScan.shouldRun(lastRun: t, now: t.addingTimeInterval(61)))
+    }
+}

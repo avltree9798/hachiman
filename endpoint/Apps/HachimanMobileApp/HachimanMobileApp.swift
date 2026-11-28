@@ -11,10 +11,43 @@ import UIKit
 /// Hachiman mobile threat defence for iOS. Uses only Apple-sanctioned APIs:
 /// Safari content blocking, SMS filtering, device-integrity and network checks.
 /// No VPN tunnel, no traffic interception, and no scanning of other apps.
+/// Owns the models so a silent push can run a scan even when no window is open.
+@MainActor
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    let model = ProtectionModel()
+    let fleet = FleetModel()
+    private var lastOnDemand: Date?
+
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        // Background pushes need no notification permission: they never show anything to the user.
+        application.registerForRemoteNotifications()
+        return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        fleet.pushToken = OnDemandScan.tokenHex(deviceToken)
+        Task { await fleet.uploadPushToken() }
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        fleet.pushToken = nil
+    }
+
+    /// The console asked for a scan. iOS gives us about 30 seconds.
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+        guard OnDemandScan.isScanRequest(userInfo), OnDemandScan.shouldRun(lastRun: lastOnDemand, now: Date()) else { return .noData }
+        lastOnDemand = Date()
+        await model.backgroundScan()
+        await fleet.reportScan(model)
+        return .newData
+    }
+}
+
 @main
 struct HachimanMobileApp: App {
-    @State private var model = ProtectionModel()
-    @State private var fleet = FleetModel()
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    private var model: ProtectionModel { delegate.model }
+    private var fleet: FleetModel { delegate.fleet }
     @Environment(\.scenePhase) private var phase
 
     /// Asks iOS to wake Hachiman again (it decides when; at most every 15 minutes).

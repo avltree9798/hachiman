@@ -33,6 +33,11 @@ _JWKS: JwksCache | None = None  # per-isolate public-key cache only (no request 
 _MIGRATED = False  # per-isolate flag: pending Pyloquent migrations applied
 
 
+async def _apns_send(url: str, headers: dict[str, str], body: bytes) -> tuple[int, str]:
+    resp = await fetch(url, method="POST", headers=headers, body=body.decode())
+    return int(getattr(resp, "status", 0)), await resp.text()
+
+
 async def _post_json(url: str, headers: dict[str, str]) -> Any:
     resp = await fetch(url, method="POST", headers=headers)
     status = getattr(resp, "status", 200)
@@ -72,6 +77,11 @@ def _config(env: Any) -> Config:
         app_attest_allow_development=(get("APP_ATTEST_ALLOW_DEVELOPMENT", "false") or "").lower() == "true",
         action_signing_seed=_seed(get("ACTION_SIGNING_KEY")),
         abusech_auth_key=(get("ABUSECH_AUTH_KEY") or "").strip() or None,
+        apns_auth_key=(get("APNS_AUTH_KEY") or "").strip() or None,
+        apns_key_id=(get("APNS_KEY_ID") or "").strip() or None,
+        apns_team_id=(get("APNS_TEAM_ID") or "").strip() or None,
+        apns_topic=(get("APNS_TOPIC") or "").strip() or None,
+        apns_send=_apns_send,
     )
 
 

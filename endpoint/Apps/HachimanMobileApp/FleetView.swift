@@ -20,6 +20,21 @@ final class FleetModel {
     var integrity: String?
     private var gate = ReportGate()
     let content = ContentSync()
+    /// APNs token for on-demand scans; uploaded whenever it changes.
+    var pushToken: String?
+    private let uploadedTokenKey = "push.uploaded_token"
+    /// Must match the app's aps-environment entitlement (development while the app is development-signed).
+    static let pushEnvironment = "development"
+
+    func uploadPushToken() async {
+        guard enrolled, let token = pushToken, token != UserDefaults.standard.string(forKey: uploadedTokenKey),
+            let stored = try? store.load(), let api = try? client()
+        else { return }
+        let body: JSONValue = ["token": .string(token), "environment": .string(Self.pushEnvironment)]
+        if let r = try? await api.post("/api/v1/device/push-token", body: body, credential: stored.credential), r.status == 200 {
+            UserDefaults.standard.set(token, forKey: uploadedTokenKey)
+        }
+    }
 
     /// Reports a completed scan exactly once (foreground and background both call this),
     /// then fetches any newer ad or malicious-domain list the console has published.
@@ -87,7 +102,10 @@ final class FleetModel {
             return
         }
         switch SyncOutcome.classify(status: resp.status) {
-        case .ok: lastSync = Date(); status = "Connected"
+        case .ok:
+            lastSync = Date()
+            status = "Connected"
+            await uploadPushToken()
         case .credentialRejected: status = "The console rejected this device. It may have been revoked. Disconnect and enrol again."
         default: status = "Last report failed (HTTP \(resp.status))"
         }
@@ -97,6 +115,7 @@ final class FleetModel {
         try? store.remove()
         AppAttestor.forgetKey()
         content.forget()
+        UserDefaults.standard.removeObject(forKey: uploadedTokenKey)
         deviceID = nil
         status = "Disconnected. Local protection keeps working."
     }

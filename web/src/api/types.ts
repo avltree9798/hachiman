@@ -15,6 +15,7 @@ export interface DeviceDetailData extends Device {
   coverage: { coverage?: Record<string, string>; counters?: Record<string, number> } | null;
   posture: Record<string, string | number | boolean | null> | null;
   recent_alerts: { id: string; rule_id: string; reported_severity: Severity; status: AlertStatus; summary: string; count: number; cloud_created_at: string }[];
+  push?: { registered: boolean; last_sent_at: string | null; last_result: string | null };
 }
 export interface Note { id: string; author_id: string; text: string; created_at: string }
 export interface AlertDetailData extends AlertSummary { evidence: unknown; evidence_scope: string; notes: Note[]; target_sha256?: string | null }
