@@ -81,6 +81,19 @@ def validate_params(action: Any, params: Any) -> dict[str, Any]:
         if not isinstance(sha, str) or not SHA256_RE.match(sha):
             raise schema_error("sha256 must be 64 lowercase hex characters")
         return {"sha256": sha, "quarantine": params["quarantine"]}
+    if action == "hunt":
+        if set(params) != {"type", "value"} or not isinstance(params["type"], str) or not isinstance(params["value"], str):
+            raise schema_error("hunt needs type and value")
+        t, v = params["type"], params["value"]
+        ok = {
+            "sha256": lambda: bool(SHA256_RE.match(v)),
+            "bundle_id": lambda: 1 <= len(v) <= 255 and all(32 < ord(c) < 127 for c in v),
+            "persistence_label": lambda: 1 <= len(v) <= 255 and all(32 < ord(c) < 127 for c in v),
+            "path": lambda: v.startswith("/") and len(v) <= 1024 and "\x00" not in v and ".." not in v.split("/"),
+        }.get(t)
+        if ok is None or not ok():
+            raise schema_error("hunt type must be sha256, bundle_id, persistence_label or path, with a valid value")
+        return {"type": t, "value": v}
     if action == "shell_open":
         if set(params) != {"session_id", "max_seconds"} or not is_uuid(params["session_id"]):
             raise schema_error("shell_open needs session_id and max_seconds")
@@ -128,7 +141,8 @@ class CommandService:
         reason = bounded_str(body.get("reason"), "reason", 256, required=False) or None
         return action, params, reason
 
-    def _row(self, device_id: str, action: str, params: dict[str, Any], reason: str | None, issuer: str, group_id: str | None) -> dict[str, Any]:
+    def _row(self, device_id: str, action: str, params: dict[str, Any], reason: str | None, issuer: str, group_id: str | None,
+             hunt_id: str | None = None) -> dict[str, Any]:
         now = self.clock.now_dt()
         cid = new_id()
         payload = {
@@ -139,6 +153,7 @@ class CommandService:
             "id": cid, "device_id": device_id, "group_id": group_id, "action": action, "params_json": json.dumps(params, sort_keys=True),
             "reason": reason, "issued_by": issuer, "envelope": self._sign(payload), "status": "pending",
             "created_at": fmt(now), "not_after": fmt(now + TTL), "delivered_at": None, "completed_at": None, "result_json": None,
+            **({"hunt_id": hunt_id} if hunt_id else {}),
         }
 
     async def issue(self, device_id: str, body: Any, *, actor_id: str, request_id: str) -> dict[str, Any]:

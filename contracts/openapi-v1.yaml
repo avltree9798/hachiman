@@ -369,3 +369,24 @@ paths:
       responses:
         '200': {description: OK}
         default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /hunts:
+    post:
+      summary: Start a fleet hunt {type: sha256|bundle_id|persistence_label|path, value, group_id?}
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+
+    get:
+      summary: Recent hunts
+      x-actor: human
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /hunts/{id}:
+    get:
+      summary: Hunt results per device
+      x-actor: human
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}

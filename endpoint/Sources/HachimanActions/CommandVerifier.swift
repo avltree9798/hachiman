@@ -45,6 +45,7 @@ public enum ResponseAction: Sendable, Equatable {
     case collectSoftware
     case collectNetwork
     case containExecutable(sha256: String, quarantine: Bool)
+    case hunt(type: String, value: String)
 
     public var name: String {
         switch self {
@@ -58,6 +59,7 @@ public enum ResponseAction: Sendable, Equatable {
         case .collectSoftware: "collect_software"
         case .collectNetwork: "collect_network"
         case .containExecutable: "contain_executable"
+        case .hunt: "hunt"
         }
     }
 }
@@ -113,6 +115,11 @@ public enum ActionValidation {
                 isSafeQuarantinePath(path), isSHA256(sha)
             else { throw CommandRejection.invalidParams }
             return .quarantineFile(path: path, sha256: sha)
+        case "hunt":
+            guard Set(params.keys) == ["type", "value"], let t = params["type"]?.stringValue, let v = params["value"]?.stringValue,
+                isValidHunt(type: t, value: v)
+            else { throw CommandRejection.invalidParams }
+            return .hunt(type: t, value: v)
         case "contain_executable":
             guard Set(params.keys) == ["sha256", "quarantine"], let sha = params["sha256"]?.stringValue, isSHA256(sha),
                 case .bool(let q)? = params["quarantine"]
@@ -125,6 +132,16 @@ public enum ActionValidation {
             return .shellOpen(sessionID: sid, maxSeconds: Int(secs))
         default:
             throw CommandRejection.unsupportedAction
+        }
+    }
+
+    /// Same rules as the cloud (and HuntQuery on the responder).
+    public static func isValidHunt(type: String, value: String) -> Bool {
+        switch type {
+        case "sha256": return isSHA256(value)
+        case "bundle_id", "persistence_label": return (1...255).contains(value.utf8.count) && value.utf8.allSatisfy { $0 > 0x20 && $0 < 0x7F }
+        case "path": return value.hasPrefix("/") && value.utf8.count <= 1024 && !value.contains("\u{0}") && !value.split(separator: "/").contains("..")
+        default: return false
         }
     }
 

@@ -54,6 +54,10 @@ let handler = PrivilegedRequestHandler(component: .responder, gate: gate, now: {
         return PrivilegedResult("quarantined (\(rec.sizeBytes) bytes)")
     case .collectProcesses:
         return PrivilegedResult("process list collected", output: ProcessInventory.collect())
+    case .hunt(let type, let value):
+        guard let q = HuntQuery(type: type, value: value) else { throw ResponseFailure.ioError }
+        let out = Hunt.run(q)
+        return PrivilegedResult("\(out["matches"]?.arrayValue?.count ?? 0) match(es)", output: out)
     case .containExecutable(let sha, let quarantine):
         let out = Containment(vault: vault).contain(sha256: sha, quarantine: quarantine, commandID: cmd.id)
         return PrivilegedResult("killed \(out.killed.count) process(es), quarantined \(out.quarantined.count) file(s)", output: out.json)

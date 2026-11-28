@@ -24,6 +24,7 @@ from services.commands import CommandService
 from services.devices import DeviceService
 from services.group_policies import GroupPolicyService
 from services.groups import GroupService
+from services.hunts import HuntService
 from services.shell import ShellService
 from services.incidents import IncidentService
 from services.ingestion import IngestionService
@@ -563,3 +564,22 @@ async def device_shell_input(app: App, ctx: Ctx) -> Response:
 @route("POST", "/device/shell/" + UUID + "/output", "device", admit=False)
 async def device_shell_output(app: App, ctx: Ctx) -> Response:
     return await _session_bound(app, ctx, lambda: shell(app, ctx).device_output(ctx.actor["device"], ctx.match["id"], ctx.body()))
+
+
+def hunts(app: App, ctx: Ctx) -> HuntService:
+    return HuntService(ctx.db, app.clock, app.commands(ctx), profile=app.config.profile)
+
+
+@route("POST", "/hunts", "human", ADMIN)
+async def create_hunt(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await hunts(app, ctx).create(ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id), 201)
+
+
+@route("GET", "/hunts", "human")
+async def list_hunts(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await hunts(app, ctx).list(ctx.params))
+
+
+@route("GET", "/hunts/" + UUID, "human")
+async def get_hunt(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await hunts(app, ctx).get(ctx.match["id"]))

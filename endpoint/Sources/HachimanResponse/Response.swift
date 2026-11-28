@@ -401,7 +401,7 @@ public struct PrivilegedRequestHandler: Sendable {
         switch (component, a) {
         case (.network, .isolate), (.network, .release),
              (.responder, .killProcess), (.responder, .quarantineFile), (.responder, .shellOpen), (.responder, .collectProcesses),
-             (.responder, .containExecutable): true
+             (.responder, .containExecutable), (.responder, .hunt): true
         default: false
         }
     }

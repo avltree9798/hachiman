@@ -52,6 +52,8 @@ ok = envelope()
 cases = [
     {"name": "valid_collect", "envelope": ok, "expect": "ok", "action": "collect_diagnostics"},
     {"name": "valid_kill", "envelope": envelope(action="kill_process", params={"pid": 4242, "start_time": 1764331200000000}), "expect": "ok", "action": "kill_process"},
+    {"name": "valid_hunt", "envelope": envelope(action="hunt", params={"type": "bundle_id", "value": "com.evil.app"}), "expect": "ok", "action": "hunt"},
+    {"name": "hunt_bad_type", "envelope": envelope(action="hunt", params={"type": "shell", "value": "id"}), "expect": "invalid_params"},
     {"name": "valid_contain", "envelope": envelope(action="contain_executable", params={"sha256": "ab" * 32, "quarantine": True}), "expect": "ok", "action": "contain_executable"},
     {"name": "valid_network", "envelope": envelope(action="collect_network"), "expect": "ok", "action": "collect_network"},
     {"name": "valid_software", "envelope": envelope(action="collect_software"), "expect": "ok", "action": "collect_software"},

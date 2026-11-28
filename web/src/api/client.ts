@@ -1,4 +1,4 @@
-import type { ShellSessionInfo, GroupPolicy, PolicySettings, RuleInfo, ActionName, ActionRecord, Group, AlertDetailData, AlertStatus, AlertSummary, AuditEntry, Device, DeviceDetailData, Incident, Me, Overview, Page, PolicyRow } from "./types";
+import type { HuntDetail, HuntRow, HuntType, ShellSessionInfo, GroupPolicy, PolicySettings, RuleInfo, ActionName, ActionRecord, Group, AlertDetailData, AlertStatus, AlertSummary, AuditEntry, Device, DeviceDetailData, Incident, Me, Overview, Page, PolicyRow } from "./types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -101,6 +101,11 @@ export class ApiClient {
   shellTranscript(sessionId: string) {
     return Promise.resolve().then(() => this.request<{ items: { direction: "in" | "out"; seq: number; kind: string; data: string; at: string }[] }>(
       "GET", `/shell-sessions/${id(sessionId)}/transcript`));
+  }
+  hunts() { return this.request<Page<HuntRow>>("GET", "/hunts"); }
+  hunt(huntId: string) { return Promise.resolve().then(() => this.request<HuntDetail>("GET", `/hunts/${id(huntId)}`)); }
+  startHunt(body: { type: HuntType; value: string; group_id?: string }) {
+    return this.request<HuntRow & { skipped_unsupported: number; skipped_over_limit: number }>("POST", "/hunts", body);
   }
   audit(cursor?: string) { return this.request<Page<AuditEntry>>("GET", `/audit${query({ cursor })}`); }
 }

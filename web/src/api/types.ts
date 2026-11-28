@@ -44,6 +44,12 @@ export interface ShellSessionInfo {
   id: string; device_id: string; opened_by: string; reason: string; status: "pending" | "active" | "closed"; close_reason: string | null;
   command_id: string; created_at: string; expires_at: string; started_at: string | null; closed_at: string | null; bytes: number;
 }
+export type HuntType = "sha256" | "bundle_id" | "persistence_label" | "path";
+export interface HuntRow { id: string; type: HuntType; value: string; group_id: string | null; created_by?: string; created_at: string; targeted: number }
+export interface HuntDetail extends HuntRow {
+  summary: { devices: number; completed: number; with_matches: number };
+  devices: { device_id: string; label: string | null; status: string; matches: Record<string, unknown>[]; detail: string | null }[];
+}
 export interface GroupRef { id: string; name: string }
 export interface Group { id: string; name: string; description: string | null; device_count: number; created_at: string; updated_at: string }
 
