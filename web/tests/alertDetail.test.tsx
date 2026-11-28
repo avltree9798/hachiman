@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AlertDetail } from "../src/pages/AlertDetail";
@@ -13,7 +13,7 @@ const alert = {
   notes: [{ id: "n", author_id: "a", text: "<b>bold?</b>", created_at: "2026-11-27T11:00:00.000000Z" }],
 };
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("AlertDetail", () => {
   it("renders untrusted text literally and states that full evidence stays local", async () => {
