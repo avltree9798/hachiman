@@ -143,3 +143,18 @@ describe("Software inventory", () => {
     expect(screen.queryByText("Shady")).toBeNull();
   });
 });
+
+
+describe("Recent connections", () => {
+  it("lists connections newest first with blocked ones highlighted", async () => {
+    const net = { columns: ["at", "pid", "app", "remote_host", "remote_address", "remote_port", "protocol", "verdict"],
+      strings: ["com.apple.Safari", "c2.example", "tcp", "blocked_policy", "apple.com", "allow"],
+      connections: [[1764331200000000, 500, 0, 1, -1, 443, 2, 3], [1764331100000000, 500, 0, 4, -1, 443, 2, 5]] };
+    server({ [`GET /api/v1/devices/${DEV}/actions`]: () => ({ items: [record({ action: "collect_network", result: { status: "succeeded", detail: null, output: net } })], next_cursor: null }) });
+    render(<ResponseActions deviceId={DEV} isAdmin={true} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show connections" }));
+    expect(screen.getByText("c2.example")).toBeInTheDocument();
+    expect(screen.getByText("blocked by policy")).toBeInTheDocument();
+    expect(screen.getAllByText("com.apple.Safari").length).toBe(2);
+  });
+});

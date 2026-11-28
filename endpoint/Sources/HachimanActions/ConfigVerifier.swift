@@ -10,6 +10,8 @@ public struct VerifiedConfig: Sendable, Equatable, Codable {
     public let disabledRules: Set<String>
     public let severityOverrides: [String: String]
     public let allowLiveShell: Bool
+    public let blockedDomains: [String]
+    public let blockedIPs: [String]
 
     /// Reported to the console as the applied policy version.
     public var label: String { "\(scope == "default" ? "default" : String(scope.prefix(8)))@\(version)" }
@@ -20,7 +22,7 @@ public struct VerifiedConfig: Sendable, Equatable, Codable {
 public struct ConfigVerifier: Sendable {
     static let payloadKeys: Set<String> = ["v", "type", "deployment_id", "device_id", "scope", "version", "settings", "issued_at", "not_after"]
     static let severities: Set<String> = ["informational", "low", "medium", "high", "critical"]
-    static let settingKeys: Set<String> = ["disabled_rules", "severity_overrides", "allow_live_shell"]
+    static let settingKeys: Set<String> = ["disabled_rules", "severity_overrides", "allow_live_shell", "blocked_domains", "blocked_ips"]
 
     public let pin: PinnedActionKey
     public let deviceID: String
@@ -53,8 +55,13 @@ public struct ConfigVerifier: Sendable {
             let s = p["settings"]?.objectValue, Set(s.keys) == Self.settingKeys,
             let disabledList = s["disabled_rules"]?.arrayValue, disabledList.count <= 512,
             let overrides = s["severity_overrides"]?.objectValue, overrides.count <= 512,
-            case .bool(let shell)? = s["allow_live_shell"]
+            case .bool(let shell)? = s["allow_live_shell"],
+            let domainList = s["blocked_domains"]?.arrayValue, domainList.count <= 1000,
+            let ipList = s["blocked_ips"]?.arrayValue, ipList.count <= 1000
         else { throw CommandRejection.malformed }
+        let domains = domainList.compactMap(\.stringValue).filter { $0.utf8.count <= 253 }
+        let ips = ipList.compactMap(\.stringValue).filter { $0.utf8.count <= 45 }
+        guard domains.count == domainList.count, ips.count == ipList.count else { throw CommandRejection.malformed }
         let disabled = disabledList.compactMap(\.stringValue)
         guard disabled.count == disabledList.count, disabled.allSatisfy(Self.isRuleID) else { throw CommandRejection.malformed }
         var sev: [String: String] = [:]
@@ -69,6 +76,6 @@ public struct ConfigVerifier: Sendable {
         guard nowMicros <= notAfter else { throw CommandRejection.expired }
         if let last = lastAppliedIssuedAt, issued < last { throw CommandRejection.replayed }  // no rollback
         return VerifiedConfig(scope: scope, version: version, issuedAtMicros: issued, disabledRules: Set(disabled),
-                              severityOverrides: sev, allowLiveShell: shell)
+                              severityOverrides: sev, allowLiveShell: shell, blockedDomains: domains, blockedIPs: ips)
     }
 }

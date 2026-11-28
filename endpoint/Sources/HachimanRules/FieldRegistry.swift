@@ -23,6 +23,8 @@ public enum FieldRegistry {
         "security.tcc.responsible_signing_id": .string, "url.hostname": .string, "url.ioc_match": .bool,
         "posture.os_version": .string, "posture.advisory_status": .string, "posture.jailbreak_signal_count": .int,
         "health.reason": .string, "health.status": .string,
+        "network.verdict": .string, "network.remote_host": .string, "network.remote_address": .string, "network.remote_port": .int,
+        "network.protocol": .string, "network.app": .string,
     ]
 
     public static let digestLengths: [String: Int] = ["process.sha256": 64, "process.cdhash": 40]
@@ -30,6 +32,6 @@ public enum FieldRegistry {
     public static let capabilities: Set<String> = [
         "process.exec", "process.fork", "process.exit", "process.hash_enrichment", "process.ancestry", "file.create",
         "file.write", "file.rename", "file.unlink", "persistence.btm", "security.xprotect", "security.gatekeeper",
-        "security.tcc", "mobile.posture", "mobile.url_check", "health",
+        "security.tcc", "network.flow", "mobile.posture", "mobile.url_check", "health",
     ]
 }

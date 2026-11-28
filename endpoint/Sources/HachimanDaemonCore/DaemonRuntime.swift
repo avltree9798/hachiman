@@ -10,7 +10,7 @@ public enum SensorCapabilities {
     /// unavailable capability evaluate to unknown (REQ-DET-004).
     public static let macOSBaseline: Set<String> = [
         "process.exec", "process.fork", "process.exit", "process.ancestry", "process.hash_enrichment", "persistence.btm",
-        "security.xprotect", "security.gatekeeper", "security.tcc", "file.create", "file.write", "file.rename", "file.unlink",
+        "security.xprotect", "security.gatekeeper", "security.tcc", "file.create", "file.write", "file.rename", "file.unlink", "network.flow",
     ]
 }
 

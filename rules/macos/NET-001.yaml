@@ -1,0 +1,24 @@
+schema_version: 1
+id: NET-001
+version: 1
+platform: macos
+scope: endpoint
+title: Connection to a blocked destination
+description: An app tried to connect to a domain or IP address on this device's policy blocklist. The connection was blocked; the attempt itself suggests the app or its content may be compromised.
+severity: high
+severity_rationale: Blocklists hold destinations the organisation has judged malicious; reaching for one is a strong signal even though it was stopped.
+confidence: high
+false_positives:
+  - A legitimate service added to the blocklist by mistake
+  - Browser prefetching a blocked link shown on a web page
+required_capabilities: [network.flow]
+match:
+  all:
+    - field: kind
+      op: eq
+      value: network.blocked
+    - field: network.verdict
+      op: eq
+      value: blocked_policy
+dedup_window_seconds: 3600
+action: alert

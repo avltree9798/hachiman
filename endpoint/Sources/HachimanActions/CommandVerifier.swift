@@ -43,6 +43,7 @@ public enum ResponseAction: Sendable, Equatable {
     case shellOpen(sessionID: String, maxSeconds: Int)
     case collectProcesses
     case collectSoftware
+    case collectNetwork
 
     public var name: String {
         switch self {
@@ -54,6 +55,7 @@ public enum ResponseAction: Sendable, Equatable {
         case .shellOpen: "shell_open"
         case .collectProcesses: "collect_processes"
         case .collectSoftware: "collect_software"
+        case .collectNetwork: "collect_network"
         }
     }
 }
@@ -89,13 +91,14 @@ public enum ActionValidation {
 
     static func parse(_ name: String, _ params: [String: JSONValue]) throws -> ResponseAction {
         switch name {
-        case "collect_diagnostics", "isolate", "release", "collect_processes", "collect_software":
+        case "collect_diagnostics", "isolate", "release", "collect_processes", "collect_software", "collect_network":
             guard params.isEmpty else { throw CommandRejection.invalidParams }
             switch name {
             case "isolate": return .isolate
             case "release": return .release
             case "collect_processes": return .collectProcesses
             case "collect_software": return .collectSoftware
+            case "collect_network": return .collectNetwork
             default: return .collectDiagnostics
             }
         case "kill_process":

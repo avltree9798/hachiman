@@ -12,11 +12,16 @@ public actor PolicyApplier {
     let link: FleetLink
     let pipeline: DetectionPipeline
     public private(set) var current: VerifiedConfig?
+    /// Called with each verified policy envelope, so root components (the network
+    /// filter's blocklist) can verify and apply it themselves.
+    let forward: @Sendable (Data, PinnedActionKey, String) async -> Void
 
-    public init(store: LocalStore, link: FleetLink, pipeline: DetectionPipeline) {
+    public init(store: LocalStore, link: FleetLink, pipeline: DetectionPipeline,
+                forward: @escaping @Sendable (Data, PinnedActionKey, String) async -> Void = { _, _, _ in }) {
         self.store = store
         self.link = link
         self.pipeline = pipeline
+        self.forward = forward
     }
 
     /// Re-applies the last verified policy from the daemon's private store.
@@ -39,8 +44,10 @@ public actor PolicyApplier {
         } catch {
             return "malformed"
         }
+        await forward(env, pin, device)
         if let c = current, c.scope == verified.scope, c.version == verified.version, c.disabledRules == verified.disabledRules,
-            c.severityOverrides == verified.severityOverrides, c.allowLiveShell == verified.allowLiveShell
+            c.severityOverrides == verified.severityOverrides, c.allowLiveShell == verified.allowLiveShell,
+            c.blockedDomains == verified.blockedDomains, c.blockedIPs == verified.blockedIPs
         {
             current = verified  // same content, newer issue time
             persist(verified)

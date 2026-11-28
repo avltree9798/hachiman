@@ -10,7 +10,7 @@ const RULES = [
   { id: "EXEC-003", title: "Known-bad executable", description: "d", severity: "high", confidence: "high", platforms: ["macos"], attack: [] },
   { id: "MOB-001", title: "iOS only", description: "d", severity: "high", confidence: "high", platforms: ["ios"], attack: [] },
 ];
-const DEFAULTS = { disabled_rules: [], severity_overrides: {}, allow_live_shell: false };
+const DEFAULTS = { disabled_rules: [], severity_overrides: {}, allow_live_shell: false, blocked_domains: [], blocked_ips: [] };
 
 function server(routes: Record<string, (body: unknown) => [number, unknown] | unknown>) {
   const calls: Call[] = [];
@@ -46,7 +46,7 @@ describe("Policies", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save policy" }));
     await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
     expect(calls.find((c) => c.method === "PUT")!.body).toEqual({
-      settings: { disabled_rules: ["DEV-002"], severity_overrides: { "EXEC-003": "critical" }, allow_live_shell: true }, expected_version: 2,
+      settings: { disabled_rules: ["DEV-002"], severity_overrides: { "EXEC-003": "critical" }, allow_live_shell: true, blocked_domains: [], blocked_ips: [] }, expected_version: 2,
     });
     expect(await screen.findByText(/Saved version 3/)).toBeInTheDocument();
   });
@@ -83,5 +83,20 @@ describe("Policies", () => {
     expect(within(row).getByRole("checkbox", { name: "EXEC-003 enabled" })).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Save policy" })).toBeNull();
     expect(await screen.findByText(/aren't set up/)).toBeInTheDocument();
+  });
+});
+
+
+describe("Policy blocklists", () => {
+  it("edits blocked domains and IPs one per line", async () => {
+    const calls = server(base({ "PUT /api/v1/group-policies/default": (b) => ({ scope: "default", settings: (b as { settings: unknown }).settings, version: 3, updated_at: "x" }) }));
+    render(<PoliciesPage isAdmin={true} />);
+    fireEvent.change(await screen.findByLabelText("Blocked domains"), { target: { value: "c2.example\n\n  Evil.Test \n" } });
+    fireEvent.change(screen.getByLabelText("Blocked IP addresses"), { target: { value: "203.0.113.9" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save policy" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    const body = calls.find((c) => c.method === "PUT")!.body as { settings: { blocked_domains: string[]; blocked_ips: string[] } };
+    expect(body.settings.blocked_domains).toEqual(["c2.example", "evil.test"]);
+    expect(body.settings.blocked_ips).toEqual(["203.0.113.9"]);
   });
 });

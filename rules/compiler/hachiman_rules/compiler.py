@@ -36,6 +36,7 @@ CAPABILITIES = {
     "security.xprotect",
     "security.gatekeeper",
     "security.tcc",
+    "network.flow",
     "mobile.posture",
     "mobile.url_check",
     "health",

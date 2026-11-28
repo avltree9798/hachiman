@@ -66,9 +66,13 @@ public actor CommandExecutor {
     let shell: any ShellLaunching
     /// Whether the applied, verified policy allows live shell (checked again by the console and the helper).
     let shellAllowed: @Sendable () async -> Bool
+    /// Recent connections seen by the network filter (nil when the filter isn't running).
+    let network: @Sendable () async -> JSONValue?
 
     public init(store: LocalStore, health: HealthMonitor, link: FleetLink, isolation: any IsolationControlling, responder: any SensorResponding,
-                shell: any ShellLaunching = UnavailableShell(), shellAllowed: @escaping @Sendable () async -> Bool = { false }) {
+                shell: any ShellLaunching = UnavailableShell(), shellAllowed: @escaping @Sendable () async -> Bool = { false },
+                network: @escaping @Sendable () async -> JSONValue? = { nil }) {
+        self.network = network
         self.store = store
         self.health = health
         self.link = link
@@ -123,12 +127,18 @@ public actor CommandExecutor {
             if case .collectDiagnostics = action { return ("succeeded", nil, await diagnostics()) }
             // Unprivileged: the daemon reads /Applications itself.
             if case .collectSoftware = action { return ("succeeded", nil, SoftwareInventory.collect()) }
+            if case .collectNetwork = action {
+                guard let out = await network() else { return ("rejected", "network_filter_unavailable", nil) }
+                return ("succeeded", nil, out)
+            }
             guard let ctx else { return ("failed", "no_console_host", nil) }
             switch action {
             case .collectDiagnostics:
                 return ("succeeded", nil, await diagnostics())
             case .collectSoftware:
                 return ("succeeded", nil, SoftwareInventory.collect())
+            case .collectNetwork:
+                return ("succeeded", nil, await network() ?? .null)
             case .isolate:
                 try await isolation.isolate(ctx)
                 return ("succeeded", "isolated; only \(ctx.trust.consoleHost) is reachable", nil)
@@ -244,6 +254,16 @@ public final class PrivilegedComponentClient: IsolationControlling, SensorRespon
         let reply = await exchange { proxy, done in proxy.snapshot(kind) { done($0) } }
         guard let reply, let o = (try? StrictJSON.parse(reply, maxBytes: 8 * 1024 * 1024))?.objectValue, o["kind"]?.stringValue == kind else { return nil }
         return o["data"]
+    }
+
+    /// Hands the console-signed device policy to the component (it verifies it itself).
+    public func applyConfig(envelope: Data, trust: RootTrust) async -> Bool {
+        guard !requirement.isEmpty, let env = try? StrictJSON.parse(envelope, maxBytes: CommandVerifier.maxEnvelopeBytes),
+            let t = try? StrictJSON.parse(JSONEncoder().encode(trust))
+        else { return false }
+        let request = JSONValue.object(["envelope": env, "trust": t]).canonicalData()
+        let reply = await exchange { proxy, done in proxy.applyConfig(request) { done($0) } }
+        return reply.flatMap { try? StrictJSON.parse($0, maxBytes: 4096) }?["status"]?.stringValue == "succeeded"
     }
 
     func call(_ request: Data) async -> Data? {

@@ -91,4 +91,6 @@ public enum HachimanIdentity {
     func perform(_ request: Data, reply: @escaping @Sendable (Data) -> Void)
     /// Read-only local telemetry (e.g. "persistence"). Never acts; daemon-only like perform.
     func snapshot(_ kind: String, reply: @escaping @Sendable (Data) -> Void)
+    /// The console's signed device policy, verified by the component itself (network filter).
+    func applyConfig(_ request: Data, reply: @escaping @Sendable (Data) -> Void)
 }

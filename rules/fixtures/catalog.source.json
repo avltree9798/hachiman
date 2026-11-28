@@ -1,86 +1,773 @@
 {
   "comment": "Per-rule positive / negative / missing-capability fixtures (REQ-DET-008/010, REQ-TST-009). Synthetic, benign data only. Expected outcomes are hand-authored.",
   "iocs": {
-    "exec-sha256": ["3b7e2f1c9a8d4e6f5a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f"],
-    "exec-cdhash": ["9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d"],
-    "malicious-domains": ["phish.example"]
+    "exec-sha256": [
+      "3b7e2f1c9a8d4e6f5a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f"
+    ],
+    "exec-cdhash": [
+      "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d"
+    ],
+    "malicious-domains": [
+      "phish.example"
+    ]
   },
   "fixtures": [
-    {"rule": "EXEC-001", "capabilities": ["process.exec"], "inputs": [
-      {"event": {"event_id": "p1", "kind": "process.exec", "process": {"signature_status": "unsigned", "executable_path": "/private/tmp/x/payload"}}},
-      {"event": {"event_id": "n1", "kind": "process.exec", "process": {"signature_status": "team_signed", "executable_path": "/private/tmp/x/app"}}},
-      {"event": {"event_id": "n2", "kind": "process.exec", "process": {"signature_status": "unsigned", "executable_path": "/Users/dev/bin/tool"}}},
-      {"event": {"event_id": "u1", "kind": "process.exec", "process": {"executable_path": "/private/tmp/x/payload"}}}
-    ], "expected": ["match", "no_match", "no_match", "unknown"]},
-    {"rule": "EXEC-001", "capabilities": [], "inputs": [
-      {"event": {"event_id": "c1", "kind": "process.exec", "process": {"signature_status": "unsigned", "executable_path": "/private/tmp/x/payload"}}}
-    ], "expected": ["unknown"]},
-    {"rule": "EXEC-003", "capabilities": ["process.exec"], "inputs": [
-      {"event": {"event_id": "p1", "kind": "process.exec", "process": {"cdhash": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d", "sha256": null}}},
-      {"event": {"event_id": "p2", "kind": "process.exec", "process": {"cdhash": null, "sha256": "3b7e2f1c9a8d4e6f5a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f"}}},
-      {"event": {"event_id": "n1", "kind": "process.exec", "process": {"cdhash": "1111111111111111111111111111111111111112", "sha256": "4b7e2f1c9a8d4e6f5a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f"}}},
-      {"event": {"event_id": "u1", "kind": "process.exec", "process": {"cdhash": null, "sha256": null}}},
-      {"event": {"event_id": "u2", "kind": "process.exec", "process": {"cdhash": "1111111111111111111111111111111111111112", "sha256": null}}}
-    ], "expected": ["match", "match", "no_match", "unknown", "unknown"]},
-    {"rule": "EXEC-003", "capabilities": [], "inputs": [
-      {"event": {"event_id": "c1", "kind": "process.exec", "process": {"cdhash": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d"}}}
-    ], "expected": ["unknown"]},
-    {"rule": "PERS-001", "capabilities": ["persistence.btm"], "inputs": [
-      {"event": {"event_id": "p1", "kind": "persistence.add", "persistence": {"executable_signature_status": "unsigned", "executable_path": "/Users/dev/Library/x"}}},
-      {"event": {"event_id": "p2", "kind": "persistence.add", "persistence": {"executable_signature_status": "team_signed", "executable_path": "/Users/Shared/agent"}}},
-      {"event": {"event_id": "n1", "kind": "persistence.add", "persistence": {"executable_signature_status": "team_signed", "executable_path": "/Applications/App.app/Contents/MacOS/helper"}}},
-      {"event": {"event_id": "n2", "kind": "persistence.remove", "persistence": {"executable_signature_status": "unsigned", "executable_path": "/private/tmp/x"}}}
-    ], "expected": ["match", "match", "no_match", "no_match"]},
-    {"rule": "PERS-001", "capabilities": ["process.exec"], "inputs": [
-      {"event": {"event_id": "c1", "kind": "persistence.add", "persistence": {"executable_signature_status": "unsigned"}}}
-    ], "expected": ["unknown"]},
-    {"rule": "SEC-001", "capabilities": ["security.xprotect"], "inputs": [
-      {"event": {"event_id": "p1", "kind": "security.xprotect_detected"}},
-      {"event": {"event_id": "n1", "kind": "security.xprotect_remediated"}}
-    ], "expected": ["match", "no_match"]},
-    {"rule": "SEC-001", "capabilities": [], "inputs": [{"event": {"event_id": "c1", "kind": "security.xprotect_detected"}}], "expected": ["unknown"]},
-    {"rule": "SEC-002", "capabilities": ["security.gatekeeper"], "inputs": [
-      {"event": {"event_id": "p1", "kind": "security.gatekeeper_override"}},
-      {"event": {"event_id": "n1", "kind": "process.exec"}}
-    ], "expected": ["match", "no_match"]},
-    {"rule": "SEC-002", "capabilities": [], "inputs": [{"event": {"event_id": "c1", "kind": "security.gatekeeper_override"}}], "expected": ["unknown"]},
-    {"rule": "SEC-003", "capabilities": ["security.tcc"], "inputs": [
-      {"event": {"event_id": "p1", "kind": "security.tcc_modify", "security": {"tcc": {"service": "kTCCServiceAccessibility"}}}},
-      {"event": {"event_id": "n1", "kind": "security.tcc_modify", "security": {"tcc": {"service": "kTCCServiceCamera"}}}},
-      {"event": {"event_id": "u1", "kind": "security.tcc_modify", "security": {"tcc": {}}}}
-    ], "expected": ["match", "no_match", "unknown"]},
-    {"rule": "SEC-003", "capabilities": [], "inputs": [{"event": {"event_id": "c1", "kind": "security.tcc_modify", "security": {"tcc": {"service": "kTCCServiceAccessibility"}}}}], "expected": ["unknown"]},
-    {"rule": "DEV-002", "capabilities": ["process.exec"], "inputs": [
-      {"event": {"event_id": "p1", "kind": "process.exec", "process": {"is_newly_observed": true, "executable_path": "/Users/d/p/node_modules/.bin/esbuild"}}},
-      {"event": {"event_id": "n1", "kind": "process.exec", "process": {"is_newly_observed": false, "executable_path": "/Users/d/p/node_modules/.bin/esbuild"}}},
-      {"event": {"event_id": "u1", "kind": "process.exec", "process": {"executable_path": "/Users/d/p/node_modules/.bin/esbuild"}}}
-    ], "expected": ["match", "no_match", "unknown"]},
-    {"rule": "DEV-002", "capabilities": [], "inputs": [{"event": {"event_id": "c1", "kind": "process.exec", "process": {"is_newly_observed": true, "executable_path": "/x/node_modules/y"}}}], "expected": ["unknown"]},
-    {"rule": "DEV-003", "capabilities": ["process.exec", "process.ancestry"], "inputs": [
-      {"event": {"event_id": "p1", "kind": "process.exec", "process": {"is_newly_observed": true, "signature_status": "adhoc"}, "context": {"tool_attribution": {"agent": "example-agent", "confidence": "high"}}}},
-      {"event": {"event_id": "n1", "kind": "process.exec", "process": {"is_newly_observed": true, "signature_status": "adhoc"}, "context": {"tool_attribution": {"agent": "example-agent", "confidence": "low"}}}},
-      {"event": {"event_id": "n2", "kind": "process.exec", "process": {"is_newly_observed": true, "signature_status": "adhoc"}}}
-    ], "expected": ["match", "no_match", "no_match"]},
-    {"rule": "DEV-003", "capabilities": ["process.exec"], "inputs": [
-      {"event": {"event_id": "c1", "kind": "process.exec", "process": {"is_newly_observed": true, "signature_status": "adhoc"}, "context": {"tool_attribution": {"agent": "a", "confidence": "high"}}}}
-    ], "expected": ["unknown"]},
-    {"rule": "MOB-001", "capabilities": ["mobile.url_check"], "inputs": [
-      {"event": {"event_id": "p1", "kind": "url.check", "url": {"hostname": "login.phish.example"}}},
-      {"event": {"event_id": "n1", "kind": "url.check", "url": {"hostname": "phish.example.org"}}},
-      {"event": {"event_id": "u1", "kind": "url.check", "url": {}}}
-    ], "expected": ["match", "no_match", "unknown"]},
-    {"rule": "MOB-001", "capabilities": [], "inputs": [{"event": {"event_id": "c1", "kind": "url.check", "url": {"hostname": "phish.example"}}}], "expected": ["unknown"]},
-    {"rule": "MOB-002", "capabilities": ["mobile.posture"], "inputs": [
-      {"event": {"event_id": "p1", "kind": "posture.check", "posture": {"advisory_status": "confirmed_applicable"}}},
-      {"event": {"event_id": "n1", "kind": "posture.check", "posture": {"advisory_status": "outdated"}}},
-      {"event": {"event_id": "u1", "kind": "posture.check", "posture": {}}}
-    ], "expected": ["match", "no_match", "unknown"]},
-    {"rule": "MOB-002", "capabilities": [], "inputs": [{"event": {"event_id": "c1", "kind": "posture.check", "posture": {"advisory_status": "confirmed_applicable"}}}], "expected": ["unknown"]},
-    {"rule": "MOB-003", "capabilities": ["mobile.posture"], "inputs": [
-      {"event": {"event_id": "p1", "kind": "posture.check", "posture": {"jailbreak_signal_count": 2}}},
-      {"event": {"event_id": "n1", "kind": "posture.check", "posture": {"jailbreak_signal_count": 1}}},
-      {"event": {"event_id": "u1", "kind": "posture.check", "posture": {}}}
-    ], "expected": ["match", "no_match", "unknown"]},
-    {"rule": "MOB-003", "capabilities": [], "inputs": [{"event": {"event_id": "c1", "kind": "posture.check", "posture": {"jailbreak_signal_count": 3}}}], "expected": ["unknown"]}
+    {
+      "rule": "EXEC-001",
+      "capabilities": [
+        "process.exec"
+      ],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "p1",
+            "kind": "process.exec",
+            "process": {
+              "signature_status": "unsigned",
+              "executable_path": "/private/tmp/x/payload"
+            }
+          }
+        },
+        {
+          "event": {
+            "event_id": "n1",
+            "kind": "process.exec",
+            "process": {
+              "signature_status": "team_signed",
+              "executable_path": "/private/tmp/x/app"
+            }
+          }
+        },
+        {
+          "event": {
+            "event_id": "n2",
+            "kind": "process.exec",
+            "process": {
+              "signature_status": "unsigned",
+              "executable_path": "/Users/dev/bin/tool"
+            }
+          }
+        },
+        {
+          "event": {
+            "event_id": "u1",
+            "kind": "process.exec",
+            "process": {
+              "executable_path": "/private/tmp/x/payload"
+            }
+          }
+        }
+      ],
+      "expected": [
+        "match",
+        "no_match",
+        "no_match",
+        "unknown"
+      ]
+    },
+    {
+      "rule": "EXEC-001",
+      "capabilities": [],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "c1",
+            "kind": "process.exec",
+            "process": {
+              "signature_status": "unsigned",
+              "executable_path": "/private/tmp/x/payload"
+            }
+          }
+        }
+      ],
+      "expected": [
+        "unknown"
+      ]
+    },
+    {
+      "rule": "EXEC-003",
+      "capabilities": [
+        "process.exec"
+      ],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "p1",
+            "kind": "process.exec",
+            "process": {
+              "cdhash": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d",
+              "sha256": null
+            }
+          }
+        },
+        {
+          "event": {
+            "event_id": "p2",
+            "kind": "process.exec",
+            "process": {
+              "cdhash": null,
+              "sha256": "3b7e2f1c9a8d4e6f5a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f"
+            }
+          }
+        },
+        {
+          "event": {
+            "event_id": "n1",
+            "kind": "process.exec",
+            "process": {
+              "cdhash": "1111111111111111111111111111111111111112",
+              "sha256": "4b7e2f1c9a8d4e6f5a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f"
+            }
+          }
+        },
+        {
+          "event": {
+            "event_id": "u1",
+            "kind": "process.exec",
+            "process": {
+              "cdhash": null,
+              "sha256": null
+            }
+          }
+        },
+        {
+          "event": {
+            "event_id": "u2",
+            "kind": "process.exec",
+            "process": {
+              "cdhash": "1111111111111111111111111111111111111112",
+              "sha256": null
+            }
+          }
+        }
+      ],
+      "expected": [
+        "match",
+        "match",
+        "no_match",
+        "unknown",
+        "unknown"
+      ]
+    },
+    {
+      "rule": "EXEC-003",
+      "capabilities": [],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "c1",
+            "kind": "process.exec",
+            "process": {
+              "cdhash": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d"
+            }
+          }
+        }
+      ],
+      "expected": [
+        "unknown"
+      ]
+    },
+    {
+      "rule": "PERS-001",
+      "capabilities": [
+        "persistence.btm"
+      ],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "p1",
+            "kind": "persistence.add",
+            "persistence": {
+              "executable_signature_status": "unsigned",
+              "executable_path": "/Users/dev/Library/x"
+            }
+          }
+        },
+        {
+          "event": {
+            "event_id": "p2",
+            "kind": "persistence.add",
+            "persistence": {
+              "executable_signature_status": "team_signed",
+              "executable_path": "/Users/Shared/agent"
+            }
+          }
+        },
+        {
+          "event": {
+            "event_id": "n1",
+            "kind": "persistence.add",
+            "persistence": {
+              "executable_signature_status": "team_signed",
+              "executable_path": "/Applications/App.app/Contents/MacOS/helper"
+            }
+          }
+        },
+        {
+          "event": {
+            "event_id": "n2",
+            "kind": "persistence.remove",
+            "persistence": {
+              "executable_signature_status": "unsigned",
+              "executable_path": "/private/tmp/x"
+            }
+          }
+        }
+      ],
+      "expected": [
+        "match",
+        "match",
+        "no_match",
+        "no_match"
+      ]
+    },
+    {
+      "rule": "PERS-001",
+      "capabilities": [
+        "process.exec"
+      ],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "c1",
+            "kind": "persistence.add",
+            "persistence": {
+              "executable_signature_status": "unsigned"
+            }
+          }
+        }
+      ],
+      "expected": [
+        "unknown"
+      ]
+    },
+    {
+      "rule": "SEC-001",
+      "capabilities": [
+        "security.xprotect"
+      ],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "p1",
+            "kind": "security.xprotect_detected"
+          }
+        },
+        {
+          "event": {
+            "event_id": "n1",
+            "kind": "security.xprotect_remediated"
+          }
+        }
+      ],
+      "expected": [
+        "match",
+        "no_match"
+      ]
+    },
+    {
+      "rule": "SEC-001",
+      "capabilities": [],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "c1",
+            "kind": "security.xprotect_detected"
+          }
+        }
+      ],
+      "expected": [
+        "unknown"
+      ]
+    },
+    {
+      "rule": "SEC-002",
+      "capabilities": [
+        "security.gatekeeper"
+      ],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "p1",
+            "kind": "security.gatekeeper_override"
+          }
+        },
+        {
+          "event": {
+            "event_id": "n1",
+            "kind": "process.exec"
+          }
+        }
+      ],
+      "expected": [
+        "match",
+        "no_match"
+      ]
+    },
+    {
+      "rule": "SEC-002",
+      "capabilities": [],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "c1",
+            "kind": "security.gatekeeper_override"
+          }
+        }
+      ],
+      "expected": [
+        "unknown"
+      ]
+    },
+    {
+      "rule": "SEC-003",
+      "capabilities": [
+        "security.tcc"
+      ],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "p1",
+            "kind": "security.tcc_modify",
+            "security": {
+              "tcc": {
+                "service": "kTCCServiceAccessibility"
+              }
+            }
+          }
+        },
+        {
+          "event": {
+            "event_id": "n1",
+            "kind": "security.tcc_modify",
+            "security": {
+              "tcc": {
+                "service": "kTCCServiceCamera"
+              }
+            }
+          }
+        },
+        {
+          "event": {
+            "event_id": "u1",
+            "kind": "security.tcc_modify",
+            "security": {
+              "tcc": {}
+            }
+          }
+        }
+      ],
+      "expected": [
+        "match",
+        "no_match",
+        "unknown"
+      ]
+    },
+    {
+      "rule": "SEC-003",
+      "capabilities": [],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "c1",
+            "kind": "security.tcc_modify",
+            "security": {
+              "tcc": {
+                "service": "kTCCServiceAccessibility"
+              }
+            }
+          }
+        }
+      ],
+      "expected": [
+        "unknown"
+      ]
+    },
+    {
+      "rule": "DEV-002",
+      "capabilities": [
+        "process.exec"
+      ],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "p1",
+            "kind": "process.exec",
+            "process": {
+              "is_newly_observed": true,
+              "executable_path": "/Users/d/p/node_modules/.bin/esbuild"
+            }
+          }
+        },
+        {
+          "event": {
+            "event_id": "n1",
+            "kind": "process.exec",
+            "process": {
+              "is_newly_observed": false,
+              "executable_path": "/Users/d/p/node_modules/.bin/esbuild"
+            }
+          }
+        },
+        {
+          "event": {
+            "event_id": "u1",
+            "kind": "process.exec",
+            "process": {
+              "executable_path": "/Users/d/p/node_modules/.bin/esbuild"
+            }
+          }
+        }
+      ],
+      "expected": [
+        "match",
+        "no_match",
+        "unknown"
+      ]
+    },
+    {
+      "rule": "DEV-002",
+      "capabilities": [],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "c1",
+            "kind": "process.exec",
+            "process": {
+              "is_newly_observed": true,
+              "executable_path": "/x/node_modules/y"
+            }
+          }
+        }
+      ],
+      "expected": [
+        "unknown"
+      ]
+    },
+    {
+      "rule": "DEV-003",
+      "capabilities": [
+        "process.exec",
+        "process.ancestry"
+      ],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "p1",
+            "kind": "process.exec",
+            "process": {
+              "is_newly_observed": true,
+              "signature_status": "adhoc"
+            },
+            "context": {
+              "tool_attribution": {
+                "agent": "example-agent",
+                "confidence": "high"
+              }
+            }
+          }
+        },
+        {
+          "event": {
+            "event_id": "n1",
+            "kind": "process.exec",
+            "process": {
+              "is_newly_observed": true,
+              "signature_status": "adhoc"
+            },
+            "context": {
+              "tool_attribution": {
+                "agent": "example-agent",
+                "confidence": "low"
+              }
+            }
+          }
+        },
+        {
+          "event": {
+            "event_id": "n2",
+            "kind": "process.exec",
+            "process": {
+              "is_newly_observed": true,
+              "signature_status": "adhoc"
+            }
+          }
+        }
+      ],
+      "expected": [
+        "match",
+        "no_match",
+        "no_match"
+      ]
+    },
+    {
+      "rule": "DEV-003",
+      "capabilities": [
+        "process.exec"
+      ],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "c1",
+            "kind": "process.exec",
+            "process": {
+              "is_newly_observed": true,
+              "signature_status": "adhoc"
+            },
+            "context": {
+              "tool_attribution": {
+                "agent": "a",
+                "confidence": "high"
+              }
+            }
+          }
+        }
+      ],
+      "expected": [
+        "unknown"
+      ]
+    },
+    {
+      "rule": "MOB-001",
+      "capabilities": [
+        "mobile.url_check"
+      ],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "p1",
+            "kind": "url.check",
+            "url": {
+              "hostname": "login.phish.example"
+            }
+          }
+        },
+        {
+          "event": {
+            "event_id": "n1",
+            "kind": "url.check",
+            "url": {
+              "hostname": "phish.example.org"
+            }
+          }
+        },
+        {
+          "event": {
+            "event_id": "u1",
+            "kind": "url.check",
+            "url": {}
+          }
+        }
+      ],
+      "expected": [
+        "match",
+        "no_match",
+        "unknown"
+      ]
+    },
+    {
+      "rule": "MOB-001",
+      "capabilities": [],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "c1",
+            "kind": "url.check",
+            "url": {
+              "hostname": "phish.example"
+            }
+          }
+        }
+      ],
+      "expected": [
+        "unknown"
+      ]
+    },
+    {
+      "rule": "MOB-002",
+      "capabilities": [
+        "mobile.posture"
+      ],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "p1",
+            "kind": "posture.check",
+            "posture": {
+              "advisory_status": "confirmed_applicable"
+            }
+          }
+        },
+        {
+          "event": {
+            "event_id": "n1",
+            "kind": "posture.check",
+            "posture": {
+              "advisory_status": "outdated"
+            }
+          }
+        },
+        {
+          "event": {
+            "event_id": "u1",
+            "kind": "posture.check",
+            "posture": {}
+          }
+        }
+      ],
+      "expected": [
+        "match",
+        "no_match",
+        "unknown"
+      ]
+    },
+    {
+      "rule": "MOB-002",
+      "capabilities": [],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "c1",
+            "kind": "posture.check",
+            "posture": {
+              "advisory_status": "confirmed_applicable"
+            }
+          }
+        }
+      ],
+      "expected": [
+        "unknown"
+      ]
+    },
+    {
+      "rule": "MOB-003",
+      "capabilities": [
+        "mobile.posture"
+      ],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "p1",
+            "kind": "posture.check",
+            "posture": {
+              "jailbreak_signal_count": 2
+            }
+          }
+        },
+        {
+          "event": {
+            "event_id": "n1",
+            "kind": "posture.check",
+            "posture": {
+              "jailbreak_signal_count": 1
+            }
+          }
+        },
+        {
+          "event": {
+            "event_id": "u1",
+            "kind": "posture.check",
+            "posture": {}
+          }
+        }
+      ],
+      "expected": [
+        "match",
+        "no_match",
+        "unknown"
+      ]
+    },
+    {
+      "rule": "MOB-003",
+      "capabilities": [],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "c1",
+            "kind": "posture.check",
+            "posture": {
+              "jailbreak_signal_count": 3
+            }
+          }
+        }
+      ],
+      "expected": [
+        "unknown"
+      ]
+    },
+    {
+      "rule": "NET-001",
+      "capabilities": [
+        "network.flow"
+      ],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "p1",
+            "kind": "network.blocked",
+            "network": {
+              "verdict": "blocked_policy",
+              "remote_host": "c2.example",
+              "remote_port": 443,
+              "protocol": "tcp"
+            }
+          }
+        },
+        {
+          "event": {
+            "event_id": "n1",
+            "kind": "network.blocked",
+            "network": {
+              "verdict": "blocked_isolation",
+              "remote_host": "apple.com",
+              "remote_port": 443,
+              "protocol": "tcp"
+            }
+          }
+        },
+        {
+          "event": {
+            "event_id": "n2",
+            "kind": "process.exec"
+          }
+        },
+        {
+          "event": {
+            "event_id": "u1",
+            "kind": "network.blocked",
+            "network": {
+              "remote_host": "c2.example"
+            }
+          }
+        }
+      ],
+      "expected": [
+        "match",
+        "no_match",
+        "no_match",
+        "unknown"
+      ]
+    },
+    {
+      "rule": "NET-001",
+      "capabilities": [],
+      "inputs": [
+        {
+          "event": {
+            "event_id": "p1",
+            "kind": "network.blocked",
+            "network": {
+              "verdict": "blocked_policy",
+              "remote_host": "c2.example",
+              "remote_port": 443,
+              "protocol": "tcp"
+            }
+          }
+        }
+      ],
+      "expected": [
+        "unknown"
+      ]
+    }
   ]
 }

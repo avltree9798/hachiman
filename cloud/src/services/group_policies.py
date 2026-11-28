@@ -6,7 +6,9 @@ content channel)."""
 
 from __future__ import annotations
 
+import ipaddress
 import json
+import re
 from datetime import timedelta
 from typing import Any
 
@@ -16,7 +18,10 @@ from repositories import audit
 from rule_catalog_data import CATALOG_JSON
 
 SEVERITIES = {"informational", "low", "medium", "high", "critical"}
-DEFAULT_SETTINGS: dict[str, Any] = {"disabled_rules": [], "severity_overrides": {}, "allow_live_shell": False}
+DEFAULT_SETTINGS: dict[str, Any] = {"disabled_rules": [], "severity_overrides": {}, "allow_live_shell": False,
+                                    "blocked_domains": [], "blocked_ips": []}
+MAX_BLOCKED = 1000
+DOMAIN_RE = re.compile(r"(?=.{1,253}\Z)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\Z")
 SETTING_KEYS = set(DEFAULT_SETTINGS)
 CONFIG_TTL = timedelta(days=7)
 _CATALOG: list[dict[str, Any]] = json.loads(CATALOG_JSON)["rules"]
@@ -36,7 +41,20 @@ def validate_settings(s: Any) -> dict[str, Any]:
         raise schema_error("severity_overrides must map catalog rule ids to severities")
     if not isinstance(s["allow_live_shell"], bool):
         raise schema_error("allow_live_shell must be true or false")
-    return {"disabled_rules": sorted(disabled), "severity_overrides": dict(sorted(overrides.items())), "allow_live_shell": s["allow_live_shell"]}
+    domains, ips = s["blocked_domains"], s["blocked_ips"]
+    if not isinstance(domains, list) or len(domains) > MAX_BLOCKED or not all(isinstance(d, str) for d in domains):
+        raise schema_error(f"blocked_domains must be a list of at most {MAX_BLOCKED} domains")
+    clean_domains = sorted({d.strip().lower().rstrip(".") for d in domains})
+    if any(not DOMAIN_RE.match(d) for d in clean_domains):
+        raise schema_error("blocked_domains contains an invalid domain")
+    if not isinstance(ips, list) or len(ips) > MAX_BLOCKED or not all(isinstance(i, str) for i in ips):
+        raise schema_error(f"blocked_ips must be a list of at most {MAX_BLOCKED} addresses")
+    try:
+        clean_ips = sorted({str(ipaddress.ip_address(i.strip())) for i in ips})
+    except ValueError:
+        raise schema_error("blocked_ips contains an invalid address") from None
+    return {"disabled_rules": sorted(disabled), "severity_overrides": dict(sorted(overrides.items())), "allow_live_shell": s["allow_live_shell"],
+            "blocked_domains": clean_domains, "blocked_ips": clean_ips}
 
 
 class GroupPolicyService:

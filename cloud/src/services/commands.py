@@ -51,7 +51,7 @@ def _int(v: Any, lo: int, hi: int, name: str) -> int:
 def validate_params(action: Any, params: Any) -> dict[str, Any]:
     if not isinstance(params, dict):
         raise schema_error("params must be an object")
-    if action in ("collect_diagnostics", "isolate", "release", "collect_processes", "collect_software"):
+    if action in ("collect_diagnostics", "isolate", "release", "collect_processes", "collect_software", "collect_network"):
         if params:
             raise schema_error(f"{action} takes no parameters")
         return {}

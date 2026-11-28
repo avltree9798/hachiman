@@ -1,5 +1,6 @@
 import Foundation
 import HachimanActions
+import HachimanDomain
 import HachimanIPC
 import HachimanResponse
 import NetworkExtension
@@ -24,7 +25,12 @@ let runtime = IsolationRuntime.shared
 runtime.configure(store: IsolationStateStore(path: stateDir.appending(path: "isolation.json").path),
                   fallbackConsoleHost: (try? trust.load())?.consoleHost)
 
+runtime.configureBlocklist(path: stateDir.appending(path: "blocklist.json").path)
 let gate = PrivilegedGate(trust: trust, ledger: ReplayLedger(path: stateDir.appending(path: "replay.json").path))
+let configHandler = PrivilegedConfigHandler(trust: trust, statePath: stateDir.appending(path: "config-state.json").path,
+                                            now: { Int64(Date().timeIntervalSince1970 * 1_000_000) }) { cfg in
+    try runtime.setBlocklist(Blocklist(domains: cfg.blockedDomains, addresses: cfg.blockedIPs))
+}
 let handler = PrivilegedRequestHandler(component: .network, gate: gate, now: { Int64(Date().timeIntervalSince1970 * 1_000_000) }) { cmd in
     guard let host = (try? trust.load())?.consoleHost else { throw ResponseFailure.trustMissing }
     switch cmd.action {
@@ -41,8 +47,15 @@ let handler = PrivilegedRequestHandler(component: .network, gate: gate, now: { I
     }
 }
 
-let control = PrivilegedListener(machServiceName: HachimanIdentity.privilegedService(teamID: team, component: HachimanIdentity.netfilter),
-                                 daemonRequirement: daemonReq, handler: handler)
+let control = PrivilegedListener(
+    machServiceName: HachimanIdentity.privilegedService(teamID: team, component: HachimanIdentity.netfilter),
+    daemonRequirement: daemonReq, handler: handler,
+    snapshots: ["network": {
+        let (flows, dropped) = runtime.flows.drain()
+        return ["flows": (try? StrictJSON.parse(JSONEncoder().encode(flows), maxBytes: 8 * 1024 * 1024)) ?? .array([]),
+                "dropped": .int(Int64(dropped)), "blocklist_size": .int(Int64(runtime.blocklist.domains.count + runtime.blocklist.addresses.count))]
+    }],
+    configHandler: configHandler)
 
 // Keep the console's addresses current while isolated (CDN addresses change).
 let refresh = DispatchSource.makeTimerSource(queue: .global(qos: .utility))

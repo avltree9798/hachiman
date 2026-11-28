@@ -11,15 +11,22 @@ import { relative } from "../lib/format";
 import { ContentHistory } from "./Simple";
 
 const SEVERITIES: Severity[] = ["informational", "low", "medium", "high", "critical"];
-const EMPTY: PolicySettings = { disabled_rules: [], severity_overrides: {}, allow_live_shell: false };
+const EMPTY: PolicySettings = { disabled_rules: [], severity_overrides: {}, allow_live_shell: false, blocked_domains: [], blocked_ips: [] };
+const lines = (text: string) => [...new Set(text.split("\n").map((l) => l.trim().toLowerCase()).filter(Boolean))];
 
 function PolicyEditor({ policy, rules, isAdmin, onSaved }: {
   policy: GroupPolicy; rules: RuleInfo[]; isAdmin: boolean; onSaved: (p: GroupPolicy) => void;
 }) {
-  const [draft, setDraft] = useState<PolicySettings>(policy.settings);
+  const [draft, setDraft] = useState<PolicySettings>({ ...EMPTY, ...policy.settings });
+  const [domainsText, setDomainsText] = useState((policy.settings.blocked_domains ?? []).join("\n"));
+  const [ipsText, setIpsText] = useState((policy.settings.blocked_ips ?? []).join("\n"));
   const [status, setStatus] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setDraft(policy.settings); }, [policy.scope, policy.version, policy.settings]);
+  useEffect(() => {
+    setDraft({ ...EMPTY, ...policy.settings });
+    setDomainsText((policy.settings.blocked_domains ?? []).join("\n"));
+    setIpsText((policy.settings.blocked_ips ?? []).join("\n"));
+  }, [policy.scope, policy.version, policy.settings]);
   useEffect(() => { setStatus(null); }, [policy.scope]);  // keep "Saved…" visible after a save
 
   const disabled = new Set(draft.disabled_rules);
@@ -33,11 +40,12 @@ function PolicyEditor({ policy, rules, isAdmin, onSaved }: {
     if (value === "" || value === r.severity) delete o[r.id]; else o[r.id] = value as Severity;
     setDraft({ ...draft, severity_overrides: o });
   };
-  const dirty = JSON.stringify(draft) !== JSON.stringify(policy.settings);
+  const effective: PolicySettings = { ...draft, blocked_domains: lines(domainsText), blocked_ips: lines(ipsText) };
+  const dirty = JSON.stringify(effective) !== JSON.stringify({ ...EMPTY, ...policy.settings });
   const save = async () => {
     setBusy(true);
     try {
-      const saved = await api.saveGroupPolicy(policy.scope, draft, policy.version);
+      const saved = await api.saveGroupPolicy(policy.scope, effective, policy.version);
       setStatus({ tone: "ok", text: `Saved version ${saved.version}. Devices pick it up at their next check-in (within 15 minutes).` });
       onSaved({ ...policy, settings: saved.settings, version: saved.version, updated_at: saved.updated_at });
     } catch (e) {
@@ -88,10 +96,26 @@ function PolicyEditor({ policy, rules, isAdmin, onSaved }: {
             <span className="block text-xs text-muted">Admins may open a recorded shell session on these Macs. Each Mac must also opt in locally (sudo hachimanctl shell allow); the console can't turn that on.</span>
           </span>
         </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="flex flex-col gap-1 text-sm"><span className="font-medium">Blocked domains</span>
+            <span className="text-xs text-muted">One per line; subdomains are blocked too. Enforced by the network filter on each Mac; attempts raise NET-001.</span>
+            <textarea aria-label="Blocked domains" value={domainsText} disabled={!isAdmin} rows={4} onChange={(e) => setDomainsText(e.target.value)} placeholder="c2.example"
+              className="rounded-md border border-line bg-surface px-2.5 py-2 font-mono text-xs text-ink focus:border-accent" />
+          </label>
+          <label className="flex flex-col gap-1 text-sm"><span className="font-medium">Blocked IP addresses</span>
+            <span className="text-xs text-muted">IPv4 or IPv6, one per line.</span>
+            <textarea aria-label="Blocked IP addresses" value={ipsText} disabled={!isAdmin} rows={4} onChange={(e) => setIpsText(e.target.value)} placeholder="203.0.113.9"
+              className="rounded-md border border-line bg-surface px-2.5 py-2 font-mono text-xs text-ink focus:border-accent" />
+          </label>
+        </div>
         {isAdmin && (
           <div className="flex flex-wrap items-center gap-3">
             <Button variant="primary" disabled={busy || !dirty} onClick={() => void save()}>Save policy</Button>
-            {dirty && <Button variant="ghost" onClick={() => setDraft(policy.settings)}>Discard changes</Button>}
+            {dirty && <Button variant="ghost" onClick={() => {
+              setDraft({ ...EMPTY, ...policy.settings });
+              setDomainsText((policy.settings.blocked_domains ?? []).join("\n"));
+              setIpsText((policy.settings.blocked_ips ?? []).join("\n"));
+            }}>Discard changes</Button>}
           </div>
         )}
         {status && <p role={status.tone === "error" ? "alert" : "status"} className={`text-sm ${status.tone === "error" ? "text-danger" : "text-muted"}`}>{status.text}</p>}

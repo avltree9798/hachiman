@@ -27,7 +27,7 @@ export interface Device {
   receipt_age_seconds: number | null; reason: string | null; group?: GroupRef | null;
   integrity_state?: "verified" | "unverified" | "failed" | null; integrity_reason?: string | null;
 }
-export type ActionName = "collect_diagnostics" | "collect_processes" | "collect_software" | "isolate" | "release" | "kill_process" | "quarantine_file";
+export type ActionName = "collect_diagnostics" | "collect_processes" | "collect_software" | "collect_network" | "isolate" | "release" | "kill_process" | "quarantine_file";
 export type ActionStatus = "pending" | "delivered" | "succeeded" | "failed" | "rejected" | "cancelled" | "expired";
 export interface ActionRecord {
   id: string; device_id: string; group_id: string | null; action: ActionName; params: Record<string, unknown>; reason: string | null;
@@ -35,7 +35,9 @@ export interface ActionRecord {
   result: { status: string; detail: string | null; output: Record<string, unknown> | null } | null;
 }
 export interface RuleInfo { id: string; title: string; description: string; severity: Severity; confidence: string; platforms: string[]; attack: string[] }
-export interface PolicySettings { disabled_rules: string[]; severity_overrides: Record<string, Severity>; allow_live_shell: boolean }
+export interface PolicySettings {
+  disabled_rules: string[]; severity_overrides: Record<string, Severity>; allow_live_shell: boolean; blocked_domains: string[]; blocked_ips: string[];
+}
 export interface GroupPolicy { scope: string; name: string; settings: PolicySettings; version: number; updated_at: string | null }
 export interface ShellSessionInfo {
   id: string; device_id: string; opened_by: string; reason: string; status: "pending" | "active" | "closed"; close_reason: string | null;

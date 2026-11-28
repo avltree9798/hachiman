@@ -4,7 +4,7 @@ import Testing
 import HachimanActions
 @testable import HachimanResponse
 
-private func tempDir() -> URL {
+func tempDir() -> URL {
     let u = URL(fileURLWithPath: NSTemporaryDirectory()).appending(path: "hachiman-resp-\(UUID().uuidString)")
     try! FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
     return URL(fileURLWithPath: u.path(percentEncoded: false)).resolvingSymlinksInPath()

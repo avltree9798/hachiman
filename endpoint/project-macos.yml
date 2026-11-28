@@ -104,6 +104,8 @@ targets:
         product: HachimanActions
       - package: HachimanEndpoint
         product: HachimanIPC
+      - package: HachimanEndpoint
+        product: HachimanDomain
       - sdk: NetworkExtension.framework
     info:
       path: Apps/Config/HachimanNetworkFilter-Info.plist

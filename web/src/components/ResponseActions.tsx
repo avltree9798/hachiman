@@ -8,7 +8,7 @@ import { Card, CardBody, CardHeader } from "./Card";
 import { EmptyState } from "./States";
 
 export const ACTION_LABELS: Record<ActionName, string> = {
-  collect_diagnostics: "Collect diagnostics", collect_processes: "Process list", collect_software: "Software inventory", isolate: "Isolate from network", release: "Release from isolation",
+  collect_diagnostics: "Collect diagnostics", collect_processes: "Process list", collect_software: "Software inventory", collect_network: "Recent connections", isolate: "Isolate from network", release: "Release from isolation",
   kill_process: "Kill process", quarantine_file: "Quarantine file",
 };
 const STATUS: Record<ActionStatus, [string, Tone]> = {
@@ -18,6 +18,7 @@ const STATUS: Record<ActionStatus, [string, Tone]> = {
 /** Device-side reasons, in plain English. Unknown codes are shown as-is (as text). */
 const DETAIL: Record<string, string> = {
   sensor_unavailable: "The sensor isn't installed on this Mac yet, so process and file actions can't run.",
+  network_filter_unavailable: "The Hachiman network filter isn't installed on this Mac yet (install the Hachiman app).",
   responder_unavailable: "The Hachiman responder isn't installed on this Mac (re-run the installer).",
   shell_not_enabled_on_device: "This Mac hasn't opted in to live shell (sudo hachimanctl shell allow).",
   shell_not_allowed_by_policy: "This device's policy doesn't allow live shell.",
@@ -114,10 +115,37 @@ function SoftwareTable({ output }: { output: Record<string, unknown> }) {
   );
 }
 
+const VERDICT: Record<string, string> = { allow: "allowed", blocked_policy: "blocked by policy", blocked_isolation: "blocked (isolated)" };
+
+function ConnectionsTable({ output }: { output: Record<string, unknown> }) {
+  const strings = Array.isArray(output.strings) ? (output.strings as unknown[]).map(String) : [];
+  const at = (i: unknown) => (typeof i === "number" && i >= 0 && i < strings.length ? strings[i]! : null);
+  const rows = (Array.isArray(output.connections) ? (output.connections as unknown[][]) : []).filter((r) => Array.isArray(r) && r.length === 8)
+    .slice(0, 500).map((r) => ({ t: Number(r[0]), pid: Number(r[1]), app: at(r[2]), host: at(r[3]), addr: at(r[4]), port: Number(r[5]), proto: at(r[6]), verdict: at(r[7]) ?? "?" }));
+  return (
+    <div className="mt-2 max-h-96 overflow-auto rounded-md border border-line">
+      <table className="w-full text-xs">
+        <thead className="sticky top-0 bg-subtle text-left text-muted"><tr><th className="px-2 py-1">When</th><th className="px-2 py-1">App</th><th className="px-2 py-1">Destination</th><th className="px-2 py-1">Verdict</th></tr></thead>
+        <tbody className="divide-y divide-line">
+          {rows.map((r, i) => (
+            <tr key={i} className={r.verdict === "blocked_policy" ? "bg-danger/5" : ""}>
+              <td className="px-2 py-1 whitespace-nowrap text-muted">{relative(new Date(r.t / 1000).toISOString())}</td>
+              <td className="px-2 py-1 font-mono">{r.app ?? `pid ${r.pid}`}</td>
+              <td className="px-2 py-1 font-mono break-all"><span>{r.host ?? r.addr ?? "?"}</span><span className="text-muted">:{r.port} {r.proto}</span></td>
+              <td className={`px-2 py-1 ${r.verdict === "allow" ? "text-muted" : "text-danger"}`}>{VERDICT[r.verdict] ?? r.verdict}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function ActionRow({ a, isAdmin, onCancel, onKill }: { a: ActionRecord; isAdmin: boolean; onCancel: (a: ActionRecord) => void; onKill: (pid: number, start: number) => void }) {
   const [open, setOpen] = useState(false);
   const isProcs = a.action === "collect_processes" && !!a.result?.output;
   const isSoftware = a.action === "collect_software" && !!a.result?.output;
+  const isNetwork = a.action === "collect_network" && !!a.result?.output;
   const [label, tone] = STATUS[a.status] ?? [a.status, "neutral"];
   const detail = a.result?.detail ? (DETAIL[a.result.detail] ?? a.result.detail) : null;
   return (
@@ -131,11 +159,12 @@ function ActionRow({ a, isAdmin, onCancel, onKill }: { a: ActionRecord; isAdmin:
           <Badge tone={tone}>{label}</Badge>
           {isAdmin && a.status === "pending" && <Button size="sm" variant="ghost" onClick={() => onCancel(a)}>Cancel</Button>}
           {a.result?.output && <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {isProcs ? (open ? "Hide processes" : "Show processes") : isSoftware ? (open ? "Hide software" : "Show software") : (open ? "Hide output" : "Show output")}</Button>}
+            {isProcs ? (open ? "Hide processes" : "Show processes") : isSoftware ? (open ? "Hide software" : "Show software")
+              : isNetwork ? (open ? "Hide connections" : "Show connections") : (open ? "Hide output" : "Show output")}</Button>}
         </div>
       </div>
       {detail && <p className="mt-1 text-sm text-muted">{detail}</p>}
-      {open && a.result?.output && (isProcs ? <ProcessTable output={a.result.output} isAdmin={isAdmin} onKill={onKill} /> : isSoftware ? <SoftwareTable output={a.result.output} /> : (
+      {open && a.result?.output && (isProcs ? <ProcessTable output={a.result.output} isAdmin={isAdmin} onKill={onKill} /> : isSoftware ? <SoftwareTable output={a.result.output} /> : isNetwork ? <ConnectionsTable output={a.result.output} /> : (
         <pre className="mt-2 max-h-80 overflow-auto rounded-md bg-subtle p-3 font-mono text-xs">{JSON.stringify(a.result.output, null, 2)}</pre>
       ))}
     </li>
@@ -218,6 +247,7 @@ export function ResponseActions({ deviceId, isAdmin }: { deviceId: string; isAdm
             <Button disabled={busy} onClick={() => void send("collect_diagnostics", {}, "Collect diagnostics from this Mac?")}>Collect diagnostics</Button>
             <Button disabled={busy} onClick={() => void send("collect_processes", {}, "List the processes running on this Mac?")}>List processes</Button>
             <Button disabled={busy} onClick={() => void send("collect_software", {}, "List the apps installed on this Mac?")}>List software</Button>
+            <Button disabled={busy} onClick={() => void send("collect_network", {}, "Show this Mac's recent network connections?")}>Recent connections</Button>
             <Button disabled={busy} variant="danger" onClick={() => void send("isolate", {}, "Isolate this Mac? It will only be able to reach this console until released.")}>Isolate from network</Button>
             <Button disabled={busy} onClick={() => void send("release", {}, "Release this Mac from network isolation?")}>Release from isolation</Button>
             <Button disabled={busy} variant="ghost" aria-expanded={form === "kill"} onClick={() => setForm(form === "kill" ? null : "kill")}>Kill process…</Button>

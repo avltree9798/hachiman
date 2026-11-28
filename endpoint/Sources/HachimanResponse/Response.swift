@@ -439,3 +439,52 @@ public struct PrivilegedRequestHandler: Sendable {
         }
     }
 }
+
+// MARK: - Signed policy for root components
+
+/// Applies the console's signed device policy inside a root component (the network
+/// filter's blocklist). Same trust rules as commands: verified against this
+/// component's own pinned key, never older than the last applied (persisted).
+public struct PrivilegedConfigHandler: Sendable {
+    let trust: RootTrustStore
+    let statePath: String
+    let now: @Sendable () -> Int64
+    let apply: @Sendable (VerifiedConfig) throws -> Void
+
+    public init(trust: RootTrustStore, statePath: String, now: @escaping @Sendable () -> Int64, apply: @escaping @Sendable (VerifiedConfig) throws -> Void) {
+        self.trust = trust
+        self.statePath = statePath
+        self.now = now
+        self.apply = apply
+    }
+
+    func lastApplied() -> Int64? {
+        FileManager.default.contents(atPath: statePath).flatMap { try? JSONDecoder().decode([String: Int64].self, from: $0) }?["issued_at"]
+    }
+
+    public func handle(_ request: Data) -> Data {
+        func reply(_ status: String, _ detail: String) -> Data {
+            JSONValue.object(["status": .string(status), "detail": .string(detail)]).canonicalData()
+        }
+        guard request.count <= PrivilegedRequestHandler.maxRequestBytes,
+            let o = (try? JSONSerialization.jsonObject(with: request)) as? [String: Any], Set(o.keys) == ["envelope", "trust"],
+            let envObj = o["envelope"] as? [String: Any], let trustObj = o["trust"] as? [String: Any],
+            let env = try? JSONSerialization.data(withJSONObject: envObj, options: [.sortedKeys]),
+            let proposed = (try? JSONSerialization.data(withJSONObject: trustObj)).flatMap({ try? JSONDecoder().decode(RootTrust.self, from: $0) })
+        else { return reply("rejected", "malformed") }
+        do {
+            let t = try trust.load() ?? trust.pinIfAbsent(proposed)
+            guard t == proposed else { return reply("rejected", ResponseFailure.trustMismatch.rawValue) }
+            let cfg = try ConfigVerifier(pin: t.pin, deviceID: t.deviceID).verify(envelope: env, nowMicros: now(), lastAppliedIssuedAt: lastApplied())
+            try apply(cfg)
+            try PrivateFile.write(JSONEncoder().encode(["issued_at": cfg.issuedAtMicros]), to: statePath, mode: 0o600)
+            return reply("succeeded", "policy \(cfg.label) applied")
+        } catch let r as CommandRejection {
+            return reply("rejected", r.rawValue)
+        } catch let f as ResponseFailure {
+            return reply("rejected", f.rawValue)
+        } catch {
+            return reply("failed", "internal_error")
+        }
+    }
+}

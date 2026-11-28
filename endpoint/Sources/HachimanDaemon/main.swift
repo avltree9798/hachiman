@@ -60,14 +60,33 @@ func component(_ identifier: String, unavailable: String) -> PrivilegedComponent
     return PrivilegedComponentClient(service: HachimanIdentity.privilegedService(teamID: team, component: identifier),
                                      requirement: req, unavailableCode: unavailable)
 }
-let policy = PolicyApplier(store: store, link: fleet, pipeline: pipeline)
+let filterClient = component(HachimanIdentity.netfilter, unavailable: "isolation_unavailable")
+// Every verified policy is also handed to the network filter, which verifies it
+// itself before applying the blocklist.
+let policy = PolicyApplier(store: store, link: fleet, pipeline: pipeline, forward: { envelope, pin, device in
+    guard let host = await fleet.consoleHost else { return }
+    _ = await filterClient.applyConfig(envelope: envelope, trust: RootTrust(pin: pin, deviceID: device, consoleHost: host))
+})
 await policy.restore()
+
+// Network telemetry: connections seen by the filter; blocked attempts feed NET-001.
+let network = NetworkMonitor(pipeline: pipeline, fetch: {
+    guard let v = await filterClient.snapshot("network"), let flows = v["flows"] else { return nil }
+    return try? JSONDecoder().decode([FlowRecord].self, from: flows.canonicalData())
+})
+let networkTask = Task.detached {
+    while !Task.isCancelled {
+        await network.poll(nowMicros: UTCTimestamp.micros(Date()))
+        try? await Task.sleep(for: .seconds(30))
+    }
+}
 let executor = CommandExecutor(
     store: store, health: health, link: fleet,
-    isolation: component(HachimanIdentity.netfilter, unavailable: "isolation_unavailable"),
+    isolation: filterClient,
     responder: component(HachimanIdentity.responder, unavailable: "responder_unavailable"),
     shell: component(HachimanIdentity.responder, unavailable: "responder_unavailable"),
-    shellAllowed: { await policy.current?.allowLiveShell == true })
+    shellAllowed: { await policy.current?.allowLiveShell == true },
+    network: { await network.reportIfReachable() })
 // Security posture (FileVault, SIP, Gatekeeper, firewall, updates, remote access…),
 // refreshed every 6 hours off the heartbeat path and reported with each heartbeat.
 actor PostureCache {

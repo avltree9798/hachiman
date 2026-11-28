@@ -10,11 +10,13 @@ public final class PrivilegedListener: NSObject, NSXPCListenerDelegate, Hachiman
     let requirement: String
     let handler: PrivilegedRequestHandler
     let snapshots: [String: @Sendable () -> JSONValue]
+    let configHandler: PrivilegedConfigHandler?
     let queue = DispatchQueue(label: "uk.co.avltree9798.hachiman.privileged", qos: .userInitiated)
     let snapshotQueue = DispatchQueue(label: "uk.co.avltree9798.hachiman.snapshot", qos: .utility)
 
     public init(machServiceName: String, daemonRequirement: String, handler: PrivilegedRequestHandler,
-                snapshots: [String: @Sendable () -> JSONValue] = [:]) {
+                snapshots: [String: @Sendable () -> JSONValue] = [:], configHandler: PrivilegedConfigHandler? = nil) {
+        self.configHandler = configHandler
         listener = NSXPCListener(machServiceName: machServiceName)
         requirement = daemonRequirement
         self.handler = handler
@@ -36,6 +38,11 @@ public final class PrivilegedListener: NSObject, NSXPCListenerDelegate, Hachiman
 
     public func perform(_ request: Data, reply: @escaping @Sendable (Data) -> Void) {
         let h = handler
+        queue.async { reply(h.handle(request)) }
+    }
+
+    public func applyConfig(_ request: Data, reply: @escaping @Sendable (Data) -> Void) {
+        guard let h = configHandler else { return reply(JSONValue.object(["status": "rejected", "detail": "not_supported"]).canonicalData()) }
         queue.async { reply(h.handle(request)) }
     }
 
