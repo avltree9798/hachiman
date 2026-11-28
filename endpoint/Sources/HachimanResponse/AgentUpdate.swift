@@ -1,5 +1,7 @@
 import Foundation
+import HachimanActions
 import HachimanCrypto
+import HachimanSync
 import Security
 
 /// Self-update of the Mac agent, run by the root responder for a verified
@@ -27,7 +29,8 @@ public struct AgentUpdater: Sendable {
     public static let rulesFile = "endpoint-rules.json"
     public static let expectedEntries: Set<String> = Set(identifiers.keys).union([rulesFile])
 
-    public typealias Download = @Sendable (_ url: URL, _ maxBytes: Int) throws -> Data
+    /// Fetches the release archive (in production: from the pinned console, with the device credential).
+    public typealias Download = @Sendable (_ version: String, _ maxBytes: Int) throws -> Data
     /// Returns the binary's signed, embedded Info.plist when it satisfies `requirement` strictly, else nil.
     public typealias SignatureCheck = @Sendable (_ path: String, _ requirement: String) -> [String: Any]?
 
@@ -38,7 +41,7 @@ public struct AgentUpdater: Sendable {
     let signature: SignatureCheck
     let setOwner: Bool
 
-    public init(teamID: String, currentVersion: String, layout: Layout, download: @escaping Download = AgentUpdater.httpsDownload,
+    public init(teamID: String, currentVersion: String, layout: Layout, download: @escaping Download,
                 signature: @escaping SignatureCheck = AgentUpdater.codeSignature, setOwner: Bool = true) {
         self.teamID = teamID
         self.currentVersion = currentVersion
@@ -62,11 +65,10 @@ public struct AgentUpdater: Sendable {
     }
 
     /// Verifies and installs. Returns a short description; throws ResponseFailure on any refusal.
-    public func run(version: String, url: String, sha256: String, size: Int) throws -> String {
+    public func run(version: String, sha256: String, size: Int) throws -> String {
         guard Self.isNewer(version, than: currentVersion) else { throw ResponseFailure.updateNotNewer }
-        guard let u = URL(string: url) else { throw ResponseFailure.updateDownloadFailed }
         let archive: Data
-        do { archive = try download(u, size) } catch { throw ResponseFailure.updateDownloadFailed }
+        do { archive = try download(version, size) } catch { throw ResponseFailure.updateDownloadFailed }
         guard archive.count == size, Digests.sha256Hex(archive) == sha256 else { throw ResponseFailure.updateDigestMismatch }
 
         let stage = layout.stagingDirectory + "/" + version
@@ -153,32 +155,19 @@ public struct AgentUpdater: Sendable {
         return plist
     }
 
-    /// HTTPS download that only follows redirects to GitHub's release hosts, capped at `maxBytes`.
-    public static let httpsDownload: Download = { url, maxBytes in
-        let guardrail = ReleaseRedirects()
-        let cfg = URLSessionConfiguration.ephemeral
-        cfg.timeoutIntervalForRequest = 60
-        cfg.timeoutIntervalForResource = 300
-        cfg.tlsMinimumSupportedProtocolVersion = .TLSv12
-        let session = URLSession(configuration: cfg, delegate: guardrail, delegateQueue: nil)
-        defer { session.finishTasksAndInvalidate() }
-        let box = DownloadBox()
-        let sem = DispatchSemaphore(value: 0)
-        session.dataTask(with: url) { data, resp, _ in
-            if let http = resp as? HTTPURLResponse, http.statusCode == 200, let data, data.count <= maxBytes { box.set(data) }
-            sem.signal()
-        }.resume()
-        guard sem.wait(timeout: .now() + 310) == .success, let data = box.value else { throw ResponseFailure.updateDownloadFailed }
-        return data
-    }
-}
-
-final class ReleaseRedirects: NSObject, URLSessionTaskDelegate, Sendable {
-    static let hosts: Set<String> = ["github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"]
-    func urlSession(_ s: URLSession, task: URLSessionTask, willPerformHTTPRedirection r: HTTPURLResponse, newRequest: URLRequest,
-                    completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
-        guard let u = newRequest.url, u.scheme == "https", let h = u.host, Self.hosts.contains(h) else { return completionHandler(nil) }
-        completionHandler(newRequest)
+    /// Downloads `/api/v1/device/agent-releases/VERSION` from the pinned console with the
+    /// device credential (no redirects; capped at the size the signed command names).
+    public static func consoleDownload(api: APIClient, credential: Credential) -> Download {
+        { version, maxBytes in
+            let box = DownloadBox()
+            let sem = DispatchSemaphore(value: 0)
+            Task.detached {
+                if let d = try? await api.download(ActionValidation.agentReleasePath(version), credential: credential, maxBytes: maxBytes) { box.set(d) }
+                sem.signal()
+            }
+            guard sem.wait(timeout: .now() + 310) == .success, let data = box.value else { throw ResponseFailure.updateDownloadFailed }
+            return data
+        }
     }
 }
 

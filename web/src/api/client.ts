@@ -124,8 +124,8 @@ export class ApiClient {
     return this.request<{ sent: number; failed: number; skipped_recent: number; over_limit: boolean }>("POST", "/scans", groupId ? { group_id: id(groupId) } : {});
   }
   agentReleases() { return this.request<AgentUpdatesOverview>("GET", "/agent-releases"); }
-  registerAgentRelease(body: { version: string; url: string; sha256: string; size: number }) {
-    return this.request<AgentRelease>("POST", "/agent-releases", body);
+  registerAgentRelease(version: string) {
+    return this.request<AgentRelease>("POST", "/agent-releases", { version });
   }
   deployAgentRelease(version: string, target: { group_id?: string; device_id?: string } = {}) {
     if (!/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(version)) return Promise.reject(new ApiError(400, "invalid_version", "invalid version"));

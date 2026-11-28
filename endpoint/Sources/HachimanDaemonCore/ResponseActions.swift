@@ -166,7 +166,7 @@ public actor CommandExecutor {
             case .hunt:
                 let out = try await responder.hunt(ctx)
                 return ("succeeded", nil, out)
-            case .updateAgent(let version, _, _, _):
+            case .updateAgent(let version, _, _):
                 // The responder verifies and installs, then restarts the agent shortly after this result is reported.
                 let out = try await responder.update(ctx)
                 return ("succeeded", out["detail"]?.stringValue ?? "updating to \(version)", out)

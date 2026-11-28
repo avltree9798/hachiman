@@ -62,6 +62,7 @@ class Config:
     apns_team_id: str | None = None
     apns_topic: str | None = None  # the iOS app's bundle ID
     apns_send: Any = None  # (url, headers, body) -> (status, text); the Worker's fetch
+    release_store: Any = None  # R2 release bucket adapter (manifest, size, keys)
 
     @property
     def max_batch(self) -> int:
@@ -683,15 +684,22 @@ async def scan_fleet(app: App, ctx: Ctx) -> Response:
 
 VERSION = r"(?P<version>[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})"
 
-
 @route("GET", "/agent-releases", "human", ADMIN)
 async def agent_releases(app: App, ctx: Ctx) -> Response:
-    return ok(ctx, await AgentUpdateService(ctx.db, app.clock, None).overview())
+    return ok(ctx, await AgentUpdateService(ctx.db, app.clock, None, app.config.release_store).overview())
 
 
 @route("POST", "/agent-releases", "human", ADMIN)
 async def register_agent_release(app: App, ctx: Ctx) -> Response:
-    return ok(ctx, await AgentUpdateService(ctx.db, app.clock, None).register(ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id), 201)
+    svc = AgentUpdateService(ctx.db, app.clock, None, app.config.release_store)
+    return ok(ctx, await svc.register(ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id), 201)
+
+
+@route("GET", "/device/agent-releases/" + VERSION, "device")
+async def device_agent_release(app: App, ctx: Ctx) -> Response:
+    key, size = await AgentUpdateService(ctx.db, app.clock, None, app.config.release_store).device_archive(ctx.actor["device"], ctx.match["version"])
+    return Response(200, b"", {"content-type": "application/gzip", "content-length": str(size), "cache-control": "no-store",
+                               "x-request-id": ctx.request_id}, stream_key=key)
 
 
 @route("POST", "/agent-releases/" + VERSION + "/deploy", "human", ADMIN)

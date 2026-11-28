@@ -172,6 +172,10 @@ public final class URLSessionTransport: NSObject, HTTPTransport, URLSessionTaskD
     }
 }
 
+final class RefuseRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(_ s: URLSession, task: URLSessionTask, willPerformHTTPRedirection r: HTTPURLResponse, newRequest: URLRequest) async -> URLRequest? { nil }
+}
+
 public struct APIClient: Sendable {
     let baseURL: URL
     let transport: any HTTPTransport
@@ -203,6 +207,26 @@ public struct APIClient: Sendable {
             h[k] = v
         }
         return try await transport.send(HTTPRequest(method: "POST", url: try url(for: path), headers: h, body: body.canonicalData()))
+    }
+
+    /// Large authenticated GET (agent releases): its own ephemeral session, no redirects
+    /// (the credential never leaves the console host), body capped at `maxBytes`.
+    public func download(_ path: String, credential: Credential, maxBytes: Int) async throws -> Data {
+        var req = URLRequest(url: try url(for: path))
+        req.setValue("Bearer " + credential.token, forHTTPHeaderField: "Authorization")
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.httpCookieAcceptPolicy = .never
+        cfg.httpShouldSetCookies = false
+        cfg.urlCache = nil
+        cfg.urlCredentialStorage = nil
+        cfg.timeoutIntervalForRequest = 60
+        cfg.timeoutIntervalForResource = 300
+        cfg.tlsMinimumSupportedProtocolVersion = .TLSv12
+        let session = URLSession(configuration: cfg, delegate: RefuseRedirects(), delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+        let (data, resp) = try await session.data(for: req)
+        guard let http = resp as? HTTPURLResponse, http.statusCode == 200, data.count <= maxBytes else { throw SyncError.malformedResponse }
+        return data
     }
 
     public func get(_ path: String, credential: Credential, etag: String? = nil) async throws -> HTTPResponse {

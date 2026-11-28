@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import HachimanCrypto
+import HachimanDomain
 @testable import HachimanActions
 @testable import HachimanResponse
 
@@ -47,8 +48,7 @@ struct AgentUpdateTests {
     }
 
     func run(_ u: AgentUpdater, _ archive: Data, version: String = "1.1.0", sha: String? = nil) throws -> String {
-        try u.run(version: version, url: "https://github.com/o/r/releases/download/agent-v\(version)/hachiman-agent-\(version).tar.gz",
-                  sha256: sha ?? Digests.sha256Hex(archive), size: archive.count)
+        try u.run(version: version, sha256: sha ?? Digests.sha256Hex(archive), size: archive.count)
     }
 
     @Test func installsAVerifiedNewerReleaseAndKeepsTheOldOne() throws {
@@ -87,18 +87,14 @@ struct AgentUpdateTests {
         #expect(!AgentUpdater.isNewer("1.0", than: "0.9.0"))
     }
 
-    @Test func commandOnlyAcceptsGitHubReleaseAssetsForThatVersion() {
-        let ok = "https://github.com/avltree9798/hachiman/releases/download/agent-v1.1.0/hachiman-agent-1.1.0.tar.gz"
-        #expect(ActionValidation.isAgentReleaseURL(ok, version: "1.1.0"))
-        for bad in ["http://github.com/a/b/releases/download/t/hachiman-agent-1.1.0.tar.gz",
-                    "https://evil.example/a/b/releases/download/t/hachiman-agent-1.1.0.tar.gz",
-                    "https://github.com/a/b/releases/download/t/hachiman-agent-1.2.0.tar.gz",
-                    "https://github.com/a/b/releases/download/../hachiman-agent-1.1.0.tar.gz",
-                    "https://github.com:8443/a/b/releases/download/t/hachiman-agent-1.1.0.tar.gz",
-                    "https://u@github.com/a/b/releases/download/t/hachiman-agent-1.1.0.tar.gz",
-                    ok + "?x=1"] {
-            #expect(!ActionValidation.isAgentReleaseURL(bad, version: "1.1.0"), "\(bad)")
-        }
+    @Test func commandCarriesNoURL() throws {
+        let ok: [String: JSONValue] = ["version": "1.1.0", "sha256": .string(String(repeating: "a", count: 64)), "size": 10]
+        #expect(try ActionValidation.parse("update_agent", ok) == .updateAgent(version: "1.1.0", sha256: String(repeating: "a", count: 64), size: 10))
+        var withURL = ok
+        withURL["url"] = "https://evil.example/agent.tar.gz"
+        #expect(throws: CommandRejection.invalidParams) { try ActionValidation.parse("update_agent", withURL) }
+        #expect(throws: CommandRejection.invalidParams) { try ActionValidation.parse("update_agent", ["version": "1.1", "sha256": ok["sha256"]!, "size": 10]) }
+        #expect(ActionValidation.agentReleasePath("1.1.0") == "/api/v1/device/agent-releases/1.1.0")
         #expect(ActionValidation.isAgentVersion("1.2.3") && !ActionValidation.isAgentVersion("1.2") && !ActionValidation.isAgentVersion("1.2.x"))
     }
 

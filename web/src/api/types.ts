@@ -81,7 +81,8 @@ export interface ContentListsOverview {
   threat: { host_count: number; configured: boolean; last_run_at: string | null; last_success_at: string | null; last_error: string | null };
 }
 
-export interface AgentRelease { version: string; url: string; sha256: string; size: number; created_at: string }
+export interface AgentRelease { version: string; sha256: string; size: number; created_at: string }
 export interface AgentUpdatesOverview {
-  releases: AgentRelease[]; auto_update: boolean; target_version: string | null; fleet_versions: Record<string, number>;
+  releases: AgentRelease[]; available: string[]; auto_update: boolean; target_version: string | null;
+  fleet_versions: Record<string, number>; bucket_configured: boolean;
 }

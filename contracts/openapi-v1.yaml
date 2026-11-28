@@ -468,7 +468,7 @@ paths:
         '200': {description: OK}
         default: {description: 'Error envelope {error:{code,message,request_id}}'}
     post:
-      summary: Register a Mac agent release (GitHub asset URL, size, SHA-256)
+      summary: Register a Mac agent release uploaded to the R2 release bucket (size and SHA-256 from its manifest)
       x-actor: admin
       responses:
         '200': {description: OK}
@@ -484,6 +484,13 @@ paths:
     put:
       summary: Turn automatic Mac agent updates on or off and choose the target release
       x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /device/agent-releases/{version}:
+    get:
+      summary: Download a registered Mac agent release (streamed from R2; Macs only)
+      x-actor: device
       responses:
         '200': {description: OK}
         default: {description: 'Error envelope {error:{code,message,request_id}}'}

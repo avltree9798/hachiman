@@ -61,13 +61,17 @@ let handler = PrivilegedRequestHandler(component: .responder, gate: gate, now: {
     case .containExecutable(let sha, let quarantine):
         let out = Containment(vault: vault).contain(sha256: sha, quarantine: quarantine, commandID: cmd.id)
         return PrivilegedResult("killed \(out.killed.count) process(es), quarantined \(out.quarantined.count) file(s)", output: out.json)
-    case .updateAgent(let version, let url, let sha, let size):
+    case .updateAgent(let version, let sha, let size):
+        guard let t = try trust.load(), let stored = try? credentials.load(), stored.deviceID == t.deviceID else { throw ResponseFailure.trustMissing }
         guard busy.claim() else { throw ResponseFailure.sessionBusy }
         defer { busy.release() }
         let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
         let staging = try PrivateDirectory.ensure(dir.appending(path: "Updates").path)
-        let detail = try AgentUpdater(teamID: team, currentVersion: current, layout: .init(stagingDirectory: staging.path))
-            .run(version: version, url: url, sha256: sha, size: size)
+        guard let base = URL(string: "https://\(t.consoleHost)") else { throw ResponseFailure.trustMissing }
+        let api = try APIClient(baseURL: base, transport: URLSessionTransport(allowedHost: t.consoleHost))
+        let detail = try AgentUpdater(teamID: team, currentVersion: current, layout: .init(stagingDirectory: staging.path),
+                                      download: AgentUpdater.consoleDownload(api: api, credential: stored.credential))
+            .run(version: version, sha256: sha, size: size)
         // Let the daemon report this result, then restart it on the new binary. This
         // responder exits too; launchd starts the new one on the next request.
         DispatchQueue.global().asyncAfter(deadline: .now() + 20) {

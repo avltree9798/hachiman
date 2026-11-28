@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "../api/client";
 import type { AgentUpdatesOverview } from "../api/types";
 import { Badge } from "./Badge";
@@ -7,12 +7,10 @@ import { Card, CardBody, CardHeader } from "./Card";
 import { relative } from "../lib/format";
 
 const input = "h-8 rounded-md border border-line bg-surface px-2.5 text-sm text-ink focus:border-accent";
-const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 
-/** Mac agent self-update: register a release built by scripts/release-macos-agent.sh, roll it out, or turn on automatic updates. */
+/** Mac agent self-update: register a release the release workflow uploaded to R2, roll it out, or turn on automatic updates. */
 export function AgentUpdates() {
   const [data, setData] = useState<AgentUpdatesOverview | null>(null);
-  const [form, setForm] = useState({ version: "", url: "", sha256: "", size: "" });
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
@@ -21,17 +19,11 @@ export function AgentUpdates() {
   useEffect(() => { void load(); }, [load]);
   const fail = (e: unknown, fallback: string) => setError(e instanceof ApiError ? e.message : fallback);
 
-  const register = async (e: FormEvent) => {
-    e.preventDefault();
+  const register = async (version: string) => {
     setError(null); setNotice(null);
-    const size = Number(form.size);
-    if (!VERSION.test(form.version.trim()) || !/^[0-9a-f]{64}$/.test(form.sha256.trim()) || !Number.isInteger(size) || size <= 0) {
-      return setError("Paste the version, URL, SHA-256 and size exactly as release-macos-agent.sh printed them.");
-    }
     try {
-      await api.registerAgentRelease({ version: form.version.trim(), url: form.url.trim(), sha256: form.sha256.trim(), size });
-      setForm({ version: "", url: "", sha256: "", size: "" });
-      setNotice(`Version ${form.version.trim()} registered. Nothing is sent to Macs until you update them or turn on automatic updates.`);
+      await api.registerAgentRelease(version);
+      setNotice(`Version ${version} registered. Nothing is sent to Macs until you update them or turn on automatic updates.`);
       void load();
     } catch (err) { fail(err, "Couldn't register the release."); }
   };
@@ -86,14 +78,21 @@ export function AgentUpdates() {
             ))}
           </ul>
         )}
-        <form onSubmit={(e) => void register(e)} className="grid gap-2 md:grid-cols-[7rem_1fr_1fr_8rem_auto] md:items-end">
-          <label className="flex flex-col gap-1 text-xs text-muted">Version<input className={input} value={form.version} onChange={(e) => setForm({ ...form, version: e.target.value })} placeholder="1.1.0" /></label>
-          <label className="flex flex-col gap-1 text-xs text-muted">Release URL<input className={`${input} font-mono`} value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} /></label>
-          <label className="flex flex-col gap-1 text-xs text-muted">SHA-256<input className={`${input} font-mono`} value={form.sha256} onChange={(e) => setForm({ ...form, sha256: e.target.value })} /></label>
-          <label className="flex flex-col gap-1 text-xs text-muted">Size (bytes)<input className={input} inputMode="numeric" value={form.size} onChange={(e) => setForm({ ...form, size: e.target.value })} /></label>
-          <Button type="submit">Register release</Button>
-        </form>
-        <p className="text-xs text-muted">Build and upload a release with scripts/release-macos-agent.sh TEAM_ID VERSION, then paste what it prints.</p>
+        {data && data.available.length > 0 && (
+          <div className="space-y-1">
+            <p className="text-xs font-medium text-muted">Uploaded by the release workflow, not registered yet</p>
+            <ul className="divide-y divide-line rounded-md border border-line">
+              {data.available.map((v) => (
+                <li key={v} className="flex items-center justify-between gap-2 px-3 py-2">
+                  <span className="font-medium">{v}</span>
+                  <Button size="sm" onClick={() => void register(v)}>Register {v}</Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {data && !data.bucket_configured && <p className="text-xs text-muted">The release bucket isn't bound to this console (RELEASES).</p>}
+        <p className="text-xs text-muted">To publish a version, push a tag such as agent-v1.1.0. The release workflow builds, signs and uploads it.</p>
       </CardBody>
     </Card>
   );

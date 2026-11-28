@@ -1,11 +1,15 @@
 """Mac agent self-update, coordinated by the console.
 
-A release is a GitHub release asset (hachiman-agent-VERSION.tar.gz) built and
-signed by scripts/release-macos-agent.sh. The console stores its URL, size and
-SHA-256, and sends signed `update_agent` commands. Each Mac's root responder
-verifies the download, the binaries' code signatures (this team), their signed
-versions (strictly newer) and the rule bundle's pinned hash before installing,
-so the console can never push code that wasn't signed by the team.
+Releases live in the private R2 bucket (binding RELEASES):
+  agent/hachiman-agent-VERSION.tar.gz   the signed agent
+  agent/hachiman-agent-VERSION.json     {"version", "sha256", "size", ...} written by the release workflow
+An admin registers a version (the console copies size and SHA-256 from the
+manifest after checking the archive's stored size) and sends signed
+`update_agent` commands. Macs download through the console with their device
+credential, and each Mac's root responder verifies the archive, the binaries'
+code signatures (this team), their signed versions (strictly newer) and the
+rule bundle's pinned hash before installing. Whoever can write to the bucket or
+the console still can't make a Mac run code the team didn't sign.
 """
 
 from __future__ import annotations
@@ -33,57 +37,93 @@ def parse_version(v: Any) -> tuple[int, int, int] | None:
     return a, b, c
 
 
-def release_url_ok(url: Any, version: str) -> bool:
-    """Same rule as the Mac (ActionValidation.isAgentReleaseURL)."""
-    if not isinstance(url, str) or len(url) > 512:
-        return False
-    m = re.fullmatch(rf"https://github\.com/({TOKEN})/({TOKEN})/releases/download/({TOKEN})/hachiman-agent-{re.escape(version)}\.tar\.gz", url)
-    return bool(m) and all(p not in (".", "..") for p in m.groups())
+def archive_key(version: str) -> str:
+    return f"agent/hachiman-agent-{version}.tar.gz"
+
+
+def manifest_key(version: str) -> str:
+    return f"agent/hachiman-agent-{version}.json"
+
+
+KEY_RE = re.compile(r"agent/hachiman-agent-([0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})\.tar\.gz\Z")
 
 
 def validate_update_params(params: Any) -> dict[str, Any]:
-    if not isinstance(params, dict) or set(params) != {"version", "url", "sha256", "size"}:
-        raise schema_error("update_agent needs version, url, sha256 and size")
-    v, url, sha, size = params["version"], params["url"], params["sha256"], params["size"]
+    """The signed command carries no URL: Macs fetch releases only from their own console."""
+    if not isinstance(params, dict) or set(params) != {"version", "sha256", "size"}:
+        raise schema_error("update_agent needs version, sha256 and size")
+    v, sha, size = params["version"], params["sha256"], params["size"]
     if parse_version(v) is None:
         raise schema_error("version must be MAJOR.MINOR.PATCH")
-    if not release_url_ok(url, v):
-        raise schema_error("url must be https://github.com/OWNER/REPO/releases/download/TAG/hachiman-agent-VERSION.tar.gz")
     if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{64}", sha):
         raise schema_error("sha256 must be 64 lowercase hex characters")
     if type(size) is not int or not 1 <= size <= MAX_BYTES:
         raise schema_error(f"size must be 1..{MAX_BYTES} bytes")
-    return {"version": v, "url": url, "sha256": sha, "size": size}
+    return {"version": v, "sha256": sha, "size": size}
 
 
 class AgentUpdateService:
-    def __init__(self, db: Database, clock: Clock, commands: Any) -> None:
-        self.db, self.clock, self.commands = db, clock, commands  # commands: CommandService (signs)
+    def __init__(self, db: Database, clock: Clock, commands: Any, store: Any = None) -> None:
+        # commands: CommandService (signs); store: the R2 release bucket (manifest / size / versions)
+        self.db, self.clock, self.commands, self.store = db, clock, commands, store
+
+    def _store(self) -> Any:
+        if self.store is None:
+            raise ApiError(503, "releases_not_configured", "the R2 release bucket (RELEASES) isn't bound to this Worker")
+        return self.store
 
     async def overview(self) -> dict[str, Any]:
-        releases = list(await self.db.table("agent_releases").select("version", "url", "sha256", "size", "created_at").get())
+        releases = list(await self.db.table("agent_releases").select("version", "sha256", "size", "created_at").get())
         releases.sort(key=lambda r: parse_version(r["version"]) or (0, 0, 0), reverse=True)
         cfg = await self.db.table("agent_update_config").where("id", "default").first()
         macs = list(await self.db.table("devices").select("agent_version").where("platform", "macos").where("status", "active").get())
         versions: dict[str, int] = {}
         for m in macs:
             versions[m["agent_version"]] = versions.get(m["agent_version"], 0) + 1
-        return {"releases": releases[:20], "auto_update": bool(cfg and cfg["auto_update"]), "target_version": cfg and cfg["target_version"],
-                "fleet_versions": versions}
+        registered = {r["version"] for r in releases}
+        available: list[str] = []
+        if self.store is not None:
+            try:
+                keys = await self.store.keys("agent/")
+            except Exception:
+                keys = []
+            available = sorted({m.group(1) for k in keys if (m := KEY_RE.match(k))} - registered,
+                               key=lambda v: parse_version(v) or (0, 0, 0), reverse=True)[:20]
+        return {"releases": releases[:20], "available": available, "auto_update": bool(cfg and cfg["auto_update"]),
+                "target_version": cfg and cfg["target_version"], "fleet_versions": versions, "bucket_configured": self.store is not None}
 
     async def register(self, body: Any, *, actor_id: str, request_id: str) -> dict[str, Any]:
-        params = validate_update_params(body)
-        if await self.db.table("agent_releases").select("version").where("version", params["version"]).first() is not None:
+        """Registers a version uploaded to R2. Size and SHA-256 come from the release
+        workflow's manifest; the stored archive's size must agree."""
+        if not isinstance(body, dict) or set(body) != {"version"} or parse_version(body["version"]) is None:
+            raise schema_error("body must be {\"version\": \"MAJOR.MINOR.PATCH\"}")
+        version = body["version"]
+        store = self._store()
+        if await self.db.table("agent_releases").select("version").where("version", version).first() is not None:
             raise ApiError(409, "release_exists", "that version is already registered")
+        manifest = await store.manifest(manifest_key(version))
+        if not isinstance(manifest, dict) or manifest.get("version") != version:
+            raise ApiError(404, "release_not_uploaded", f"no manifest for {version} in the release bucket")
+        params = validate_update_params({k: manifest.get(k) for k in ("version", "sha256", "size")})
+        if await store.size(archive_key(version)) != params["size"]:
+            raise ApiError(409, "release_size_mismatch", "the archive in the bucket doesn't match its manifest")
         now = self.clock.now()
         async with self.db.atomic():
-            await self.db.insert("agent_releases", {**params, "created_by": actor_id, "created_at": now})
+            await self.db.insert("agent_releases", {**params, "url": archive_key(version), "created_by": actor_id, "created_at": now})
             await audit.record(self.db, actor_type="human", actor_id=actor_id, action="agent_release.register", target_id=None,
-                               outcome="success", request_id=request_id, created_at=now, detail=params["version"])
+                               outcome="success", request_id=request_id, created_at=now, detail=version)
         return {**params, "created_at": now}
 
+    async def device_archive(self, device: dict[str, Any], version: str) -> tuple[str, int]:
+        """Key and size of a registered release for an enrolled Mac to download."""
+        if device["platform"] != "macos":
+            raise not_found()
+        rel = await self._release(version)
+        self._store()
+        return archive_key(version), rel["size"]
+
     async def _release(self, version: str) -> dict[str, Any]:
-        row = await self.db.table("agent_releases").select("version", "url", "sha256", "size").where("version", version).first()
+        row = await self.db.table("agent_releases").select("version", "sha256", "size").where("version", version).first()
         if row is None:
             raise not_found()
         return row
@@ -131,7 +171,7 @@ class AgentUpdateService:
         cfg = await self.db.table("agent_update_config").where("id", "default").first()
         if not cfg or not cfg["auto_update"] or not cfg["target_version"]:
             return {"skipped": "off"}
-        rel = await self.db.table("agent_releases").select("version", "url", "sha256", "size").where("version", cfg["target_version"]).first()
+        rel = await self.db.table("agent_releases").select("version", "sha256", "size").where("version", cfg["target_version"]).first()
         if rel is None:
             return {"skipped": "no_release"}
         want = parse_version(rel["version"])

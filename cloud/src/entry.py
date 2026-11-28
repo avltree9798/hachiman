@@ -90,7 +90,39 @@ def _config(env: Any) -> Config:
         apns_team_id=(get("APNS_TEAM_ID") or "").strip() or None,
         apns_topic=(get("APNS_TOPIC") or "").strip() or None,
         apns_send=_apns_send,
+        release_store=R2ReleaseStore(env.RELEASES) if getattr(env, "RELEASES", None) is not None else None,
     )
+
+
+def _absent(v: Any) -> bool:
+    """R2 returns JS null for a missing object (pyodide may surface it as None or JsNull)."""
+    return v is None or type(v).__name__ in ("JsNull", "JsUndefined") or str(v) in ("null", "undefined")
+
+
+class R2ReleaseStore:
+    """Read-only view of the private release bucket. Writes happen only in the release workflow."""
+
+    MAX_MANIFEST = 4096
+
+    def __init__(self, bucket: Any) -> None:
+        self.bucket = bucket
+
+    async def manifest(self, key: str) -> Any:
+        obj = await self.bucket.get(key)
+        if _absent(obj) or int(obj.size) > self.MAX_MANIFEST:
+            return None
+        return json.loads(await obj.text())
+
+    async def size(self, key: str) -> int | None:
+        head = await self.bucket.head(key)
+        return None if _absent(head) else int(head.size)
+
+    async def keys(self, prefix: str) -> list[str]:
+        from pyodide.ffi import to_js  # type: ignore[import-not-found]
+        from js import Object  # type: ignore[import-not-found]
+
+        listed = await self.bucket.list(to_js({"prefix": prefix, "limit": 200}, dict_converter=Object.fromEntries))
+        return [str(o.key) for o in listed.objects]
 
 
 def _seed(value: str | None) -> bytes | None:
@@ -155,7 +187,21 @@ async def _agent_updates(db: Database, clock: Clock, env: Any) -> Any:
     if not cfg.action_key_id or not cfg.action_signing_seed:
         return {"skipped": "no_signing_key"}
     commands = CommandService(db, clock, deployment_id=cfg.deployment_id, key_id=cfg.action_key_id, seed=cfg.action_signing_seed)
-    return await AgentUpdateService(db, clock, commands).run()
+    return await AgentUpdateService(db, clock, commands, cfg.release_store).run()
+
+
+async def _stream_release(env: Any, resp: Any) -> Any:
+    """Passes the R2 object's body straight through (no Python-side copy, so no CPU
+    cost for large archives). Authorisation already happened in the app."""
+    from pyodide.ffi import to_js  # type: ignore[import-not-found]
+    from js import Object, Response as JsResponse  # type: ignore[import-not-found]
+
+    obj = await env.RELEASES.get(resp.stream_key)
+    if _absent(obj):
+        return Response(json.dumps({"error": {"code": "not_found", "message": "release not in bucket"}}), status=404,
+                        headers={"content-type": "application/json"})
+    init = to_js({"status": 200, "headers": to_js(resp.headers, dict_converter=Object.fromEntries)}, dict_converter=Object.fromEntries)
+    return JsResponse.new(obj.body, init)
 
 
 class Default(WorkerEntrypoint):  # type: ignore[misc]
@@ -169,6 +215,8 @@ class Default(WorkerEntrypoint):  # type: ignore[misc]
         await _ensure_migrated(self.env)
         app = App(_config(self.env), binding=self.env.DB, clock=Clock(), verifier=_verifier(self.env))
         resp = await app.handle(Request(method=method, path=url.path, query_string=url.query, headers=headers, body=body))
+        if resp.stream_key is not None:
+            return await _stream_release(self.env, resp)
         return Response(resp.body.decode("utf-8"), status=resp.status, headers=resp.headers)
 
     async def scheduled(self, controller: Any, env: Any = None, ctx: Any = None) -> None:
