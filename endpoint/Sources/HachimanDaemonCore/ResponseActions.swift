@@ -121,10 +121,14 @@ public actor CommandExecutor {
     func execute(_ action: ResponseAction, _ ctx: ActionContext?) async -> (String, String?, JSONValue?) {
         do {
             if case .collectDiagnostics = action { return ("succeeded", nil, await diagnostics()) }
+            // Unprivileged: the daemon reads /Applications itself.
+            if case .collectSoftware = action { return ("succeeded", nil, SoftwareInventory.collect()) }
             guard let ctx else { return ("failed", "no_console_host", nil) }
             switch action {
             case .collectDiagnostics:
                 return ("succeeded", nil, await diagnostics())
+            case .collectSoftware:
+                return ("succeeded", nil, SoftwareInventory.collect())
             case .isolate:
                 try await isolation.isolate(ctx)
                 return ("succeeded", "isolated; only \(ctx.trust.consoleHost) is reachable", nil)

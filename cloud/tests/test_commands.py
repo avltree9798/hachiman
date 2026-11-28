@@ -93,7 +93,7 @@ async def test_public_key_endpoint_matches_signer(app):
 
 
 @pytest.mark.parametrize("action,params", [
-    ("collect_diagnostics", {}), ("isolate", {}), ("release", {}), ("collect_processes", {}),
+    ("collect_diagnostics", {}), ("isolate", {}), ("release", {}), ("collect_processes", {}), ("collect_software", {}),
     ("kill_process", {"pid": 4242, "start_time": 1764331200000000}),
     ("quarantine_file", {"path": "/Users/a/Downloads/evil.dmg", "sha256": "ab" * 32}),
 ])

@@ -42,6 +42,7 @@ public enum ResponseAction: Sendable, Equatable {
     case quarantineFile(path: String, sha256: String)
     case shellOpen(sessionID: String, maxSeconds: Int)
     case collectProcesses
+    case collectSoftware
 
     public var name: String {
         switch self {
@@ -52,6 +53,7 @@ public enum ResponseAction: Sendable, Equatable {
         case .quarantineFile: "quarantine_file"
         case .shellOpen: "shell_open"
         case .collectProcesses: "collect_processes"
+        case .collectSoftware: "collect_software"
         }
     }
 }
@@ -87,12 +89,13 @@ public enum ActionValidation {
 
     static func parse(_ name: String, _ params: [String: JSONValue]) throws -> ResponseAction {
         switch name {
-        case "collect_diagnostics", "isolate", "release", "collect_processes":
+        case "collect_diagnostics", "isolate", "release", "collect_processes", "collect_software":
             guard params.isEmpty else { throw CommandRejection.invalidParams }
             switch name {
             case "isolate": return .isolate
             case "release": return .release
             case "collect_processes": return .collectProcesses
+            case "collect_software": return .collectSoftware
             default: return .collectDiagnostics
             }
         case "kill_process":

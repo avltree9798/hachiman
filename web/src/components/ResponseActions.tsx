@@ -8,7 +8,7 @@ import { Card, CardBody, CardHeader } from "./Card";
 import { EmptyState } from "./States";
 
 export const ACTION_LABELS: Record<ActionName, string> = {
-  collect_diagnostics: "Collect diagnostics", collect_processes: "Process list", isolate: "Isolate from network", release: "Release from isolation",
+  collect_diagnostics: "Collect diagnostics", collect_processes: "Process list", collect_software: "Software inventory", isolate: "Isolate from network", release: "Release from isolation",
   kill_process: "Kill process", quarantine_file: "Quarantine file",
 };
 const STATUS: Record<ActionStatus, [string, Tone]> = {
@@ -82,9 +82,42 @@ function ProcessTable({ output, isAdmin, onKill }: { output: Record<string, unkn
   );
 }
 
+function SoftwareTable({ output }: { output: Record<string, unknown> }) {
+  const [filter, setFilter] = useState("");
+  const strings = Array.isArray(output.strings) ? (output.strings as unknown[]).map(String) : [];
+  const at = (i: unknown) => (typeof i === "number" && i >= 0 && i < strings.length ? strings[i]! : null);
+  const apps = (Array.isArray(output.apps) ? (output.apps as unknown[][]) : []).filter((r) => Array.isArray(r) && r.length === 7)
+    .map((r) => ({ name: at(r[0]) ?? "?", id: at(r[1]), version: at(r[2]), path: at(r[3]), team: at(r[4]), sig: at(r[5]) ?? "unknown", notarized: r[6] === true }));
+  const q = filter.trim().toLowerCase();
+  const shown = apps.filter((a) => !q || `${a.name} ${a.id ?? ""} ${a.team ?? ""} ${a.path ?? ""}`.toLowerCase().includes(q));
+  return (
+    <div className="mt-2 space-y-2">
+      <input aria-label="Filter software" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by name, bundle ID or team"
+        className="h-8 w-full rounded-md border border-line bg-surface px-2.5 text-sm text-ink focus:border-accent" />
+      <div className="max-h-96 overflow-auto rounded-md border border-line">
+        <table className="w-full text-xs">
+          <thead className="sticky top-0 bg-subtle text-left text-muted"><tr><th className="px-2 py-1">App</th><th className="px-2 py-1">Version</th><th className="px-2 py-1">Signed by</th><th className="px-2 py-1">Notarized</th></tr></thead>
+          <tbody className="divide-y divide-line">
+            {shown.map((a) => (
+              <tr key={a.path ?? a.name}>
+                <td className="px-2 py-1"><span className="font-medium">{a.name}</span> <span className="font-mono text-muted">{a.id}</span></td>
+                <td className="px-2 py-1 tnum">{a.version ?? "?"}</td>
+                <td className="px-2 py-1">{a.sig === "apple" ? "Apple" : a.sig === "valid" ? <span className="font-mono">{a.team}</span> : <span className="text-danger">{a.sig}</span>}</td>
+                <td className="px-2 py-1">{a.notarized ? "yes" : <span className="text-danger">not notarized</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-muted">{apps.length} apps{output.truncated ? " (truncated)" : ""}.</p>
+    </div>
+  );
+}
+
 function ActionRow({ a, isAdmin, onCancel, onKill }: { a: ActionRecord; isAdmin: boolean; onCancel: (a: ActionRecord) => void; onKill: (pid: number, start: number) => void }) {
   const [open, setOpen] = useState(false);
   const isProcs = a.action === "collect_processes" && !!a.result?.output;
+  const isSoftware = a.action === "collect_software" && !!a.result?.output;
   const [label, tone] = STATUS[a.status] ?? [a.status, "neutral"];
   const detail = a.result?.detail ? (DETAIL[a.result.detail] ?? a.result.detail) : null;
   return (
@@ -98,11 +131,11 @@ function ActionRow({ a, isAdmin, onCancel, onKill }: { a: ActionRecord; isAdmin:
           <Badge tone={tone}>{label}</Badge>
           {isAdmin && a.status === "pending" && <Button size="sm" variant="ghost" onClick={() => onCancel(a)}>Cancel</Button>}
           {a.result?.output && <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {isProcs ? (open ? "Hide processes" : "Show processes") : (open ? "Hide output" : "Show output")}</Button>}
+            {isProcs ? (open ? "Hide processes" : "Show processes") : isSoftware ? (open ? "Hide software" : "Show software") : (open ? "Hide output" : "Show output")}</Button>}
         </div>
       </div>
       {detail && <p className="mt-1 text-sm text-muted">{detail}</p>}
-      {open && a.result?.output && (isProcs ? <ProcessTable output={a.result.output} isAdmin={isAdmin} onKill={onKill} /> : (
+      {open && a.result?.output && (isProcs ? <ProcessTable output={a.result.output} isAdmin={isAdmin} onKill={onKill} /> : isSoftware ? <SoftwareTable output={a.result.output} /> : (
         <pre className="mt-2 max-h-80 overflow-auto rounded-md bg-subtle p-3 font-mono text-xs">{JSON.stringify(a.result.output, null, 2)}</pre>
       ))}
     </li>
@@ -184,6 +217,7 @@ export function ResponseActions({ deviceId, isAdmin }: { deviceId: string; isAdm
           <div className="flex flex-wrap gap-2">
             <Button disabled={busy} onClick={() => void send("collect_diagnostics", {}, "Collect diagnostics from this Mac?")}>Collect diagnostics</Button>
             <Button disabled={busy} onClick={() => void send("collect_processes", {}, "List the processes running on this Mac?")}>List processes</Button>
+            <Button disabled={busy} onClick={() => void send("collect_software", {}, "List the apps installed on this Mac?")}>List software</Button>
             <Button disabled={busy} variant="danger" onClick={() => void send("isolate", {}, "Isolate this Mac? It will only be able to reach this console until released.")}>Isolate from network</Button>
             <Button disabled={busy} onClick={() => void send("release", {}, "Release this Mac from network isolation?")}>Release from isolation</Button>
             <Button disabled={busy} variant="ghost" aria-expanded={form === "kill"} onClick={() => setForm(form === "kill" ? null : "kill")}>Kill process…</Button>

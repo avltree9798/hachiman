@@ -126,3 +126,20 @@ describe("Process list", () => {
     await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toEqual({ action: "collect_processes", params: {} }));
   });
 });
+
+describe("Software inventory", () => {
+  it("renders apps with signer and notarization, filterable", async () => {
+    const sw = {
+      captured_at: "x", truncated: false, columns: ["name", "bundle_id", "version", "path", "team_id", "signature", "notarized"],
+      strings: ["Slack", "com.tinyspeck.slackmacgap", "4.41", "/Applications/Slack.app", "BQR82RBBHL", "valid", "Shady", "com.shady", "1.0", "/Applications/Shady.app", "unsigned"],
+      apps: [[0, 1, 2, 3, 4, 5, true], [6, 7, 8, 9, -1, 10, false]],
+    };
+    server({ [`GET /api/v1/devices/${DEV}/actions`]: () => ({ items: [record({ action: "collect_software", result: { status: "succeeded", detail: null, output: sw } })], next_cursor: null }) });
+    render(<ResponseActions deviceId={DEV} isAdmin={true} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show software" }));
+    expect(screen.getByText("Slack")).toBeInTheDocument();
+    expect(screen.getByText("not notarized")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Filter software"), { target: { value: "slack" } });
+    expect(screen.queryByText("Shady")).toBeNull();
+  });
+});

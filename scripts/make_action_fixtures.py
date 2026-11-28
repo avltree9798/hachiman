@@ -52,6 +52,7 @@ ok = envelope()
 cases = [
     {"name": "valid_collect", "envelope": ok, "expect": "ok", "action": "collect_diagnostics"},
     {"name": "valid_kill", "envelope": envelope(action="kill_process", params={"pid": 4242, "start_time": 1764331200000000}), "expect": "ok", "action": "kill_process"},
+    {"name": "valid_software", "envelope": envelope(action="collect_software"), "expect": "ok", "action": "collect_software"},
     {"name": "valid_processes", "envelope": envelope(action="collect_processes"), "expect": "ok", "action": "collect_processes"},
     {"name": "valid_quarantine", "envelope": envelope(action="quarantine_file", params={"path": "/Users/a/Downloads/x.dmg", "sha256": "ab" * 32}), "expect": "ok", "action": "quarantine_file"},
     {"name": "tampered_payload", "envelope": tamper_payload(ok), "expect": "bad_signature"},
