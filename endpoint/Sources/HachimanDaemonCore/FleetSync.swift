@@ -121,8 +121,11 @@ public actor FleetSync {
     var schedule: FleetSchedule?
     let executor: CommandExecutor?
     let policy: PolicyApplier?
+    let posture: @Sendable () async -> [String: JSONValue]?
 
-    public init(link: FleetLink, health: HealthMonitor, store: LocalStore, executor: CommandExecutor? = nil, policy: PolicyApplier? = nil) {
+    public init(link: FleetLink, health: HealthMonitor, store: LocalStore, executor: CommandExecutor? = nil, policy: PolicyApplier? = nil,
+                posture: @escaping @Sendable () async -> [String: JSONValue]? = { nil }) {
+        self.posture = posture
         self.link = link
         self.health = health
         self.store = store
@@ -142,7 +145,8 @@ public actor FleetSync {
             let applied = await policy?.current?.label
             do {
                 let counters = (try? FleetReporting.counters(snap, store: store)) ?? [:]
-                try await link.heartbeat(state: state, coverage: FleetReporting.coverage(snap), counters: counters, policyVersion: applied)
+                try await link.heartbeat(state: state, coverage: FleetReporting.coverage(snap), counters: counters, policyVersion: applied,
+                                         posture: await posture())
                 s.didHeartbeat(nowSeconds: nowSeconds, status: state.status, random: Double.random(in: 0..<1))
             } catch {
                 s.didFail(nowSeconds: nowSeconds)

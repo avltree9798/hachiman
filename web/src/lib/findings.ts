@@ -9,6 +9,15 @@ export const FINDINGS: Record<string, { title: string; remediation: string }> = 
   "device.integrity_anomaly": { title: "Possible jailbreak artefact", remediation: "If the device wasn't jailbroken intentionally, restore it with the latest iOS." },
   "device.debugger_attached": { title: "Debugger attached to Hachiman", remediation: "Close development or instrumentation tools and restart Hachiman." },
   "web.safari_protection_off": { title: "Safari web protection is off", remediation: "Settings › Apps › Safari › Extensions › Hachiman Web Protection › On." },
+  "mac.sip_disabled": { title: "System Integrity Protection is off", remediation: "Restart into Recovery (hold the power button), open Terminal, run csrutil enable, then restart." },
+  "mac.filevault_off": { title: "FileVault disk encryption is off", remediation: "System Settings › Privacy & Security › FileVault › Turn On." },
+  "mac.gatekeeper_off": { title: "Gatekeeper is off", remediation: "In Terminal run: sudo spctl --global-enable, then check System Settings › Privacy & Security." },
+  "mac.auto_login": { title: "Automatic login is on", remediation: "System Settings › Users & Groups › Automatically log in as › Off." },
+  "mac.firewall_off": { title: "Firewall is off", remediation: "System Settings › Network › Firewall › On." },
+  "mac.security_updates_off": { title: "Security updates aren't installed automatically", remediation: "System Settings › General › Software Update › Automatic Updates › turn on Install Security Responses and system files." },
+  "mac.remote_login_on": { title: "Remote Login (SSH) is on", remediation: "If you don't need it: System Settings › General › Sharing › Remote Login › Off." },
+  "mac.screen_sharing_on": { title: "Screen Sharing is on", remediation: "If you don't need it: System Settings › General › Sharing › Screen Sharing › Off." },
+  "mac.guest_account_on": { title: "Guest account is enabled", remediation: "System Settings › Users & Groups › Guest User › Off." },
   "device.hiding_detected": { title: "Jailbreak hiding tool detected", remediation: "Treat as compromised: remove from work use and restore iOS from a computer." },
   "device.tweak_injection": { title: "Code is being injected into apps", remediation: "Restore iOS from a computer to remove the jailbreak, then reinstall Hachiman." },
   "device.system_hooks": { title: "System functions have been hooked", remediation: "Restore iOS from a computer to remove the modification." },
@@ -41,3 +50,10 @@ export function findingsFromPosture(posture: Record<string, unknown> | null): { 
     })
     .sort((a, b) => severityRank(b.severity) - severityRank(a.severity) || a.id.localeCompare(b.id));
 }
+
+export const POSTURE_FACTS: Record<string, string> = {
+  "posture.filevault": "FileVault", "posture.sip": "System Integrity Protection", "posture.gatekeeper": "Gatekeeper",
+  "posture.firewall": "Firewall", "posture.security_updates": "Automatic security updates", "posture.remote_login": "Remote Login (SSH)",
+  "posture.screen_sharing": "Screen Sharing", "posture.guest_account": "Guest account", "posture.admin_users": "Admin users",
+  "posture.os_version": "macOS version", "posture.xprotect_version": "XProtect version",
+};

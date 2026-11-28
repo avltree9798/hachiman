@@ -197,13 +197,14 @@ public actor FleetLink {
         lastError = "credential rejected by console; re-enrol"
     }
 
-    public func heartbeat(state: ProtectionState, coverage: [String: String], counters: [String: Int64] = [:], policyVersion: String? = nil) async throws {
+    public func heartbeat(state: ProtectionState, coverage: [String: String], counters: [String: Int64] = [:], policyVersion: String? = nil,
+                          posture: [String: JSONValue]? = nil) async throws {
         let (client, cred) = try authorised()
         let fda: String = state.fdaRemainingSeconds > 0 ? "granted"
             : (state.reasons.contains(.fdaMissing) || state.reasons.contains(.fdaRevoked)) ? "denied" : "unknown"
         var permission: [String: JSONValue] = ["fda_state": .string(fda), "remaining_validity_seconds": .int(Int64(state.fdaRemainingSeconds))]
         if let v = state.lastVerifiedMicros { permission["verified_at"] = .string(UTCTimestamp.format(micros: v)) }
-        let body: JSONValue = [
+        var body: JSONValue = [
             "schema_version": 1, "platform": "macos", "agent_version": .string(agentVersion), "os_version": .string(String(osVersion.prefix(64))),
             "protection_status": .string(state.status.rawValue),
             "reason_codes": .array(state.reasons.prefix(16).map { .string($0.rawValue) }),
@@ -211,6 +212,10 @@ public actor FleetLink {
             "counters": .object(Dictionary(uniqueKeysWithValues: counters.prefix(64).map { ($0.key, JSONValue.int(max(0, $0.value))) })),
             "coverage": .object(Dictionary(uniqueKeysWithValues: coverage.prefix(64).map { ($0.key, JSONValue.string(String($0.value.prefix(32)))) })),
         ]
+        if let posture, case .object(var o) = body {
+            o["posture"] = .object(Dictionary(uniqueKeysWithValues: posture.prefix(64).map { ($0.key, $0.value) }))
+            body = .object(o)
+        }
         let resp: HTTPResponse
         do { resp = try await client.post("/api/v1/device/heartbeat", body: body, credential: cred) } catch { throw FleetError.network }
         switch SyncOutcome.classify(status: resp.status) {

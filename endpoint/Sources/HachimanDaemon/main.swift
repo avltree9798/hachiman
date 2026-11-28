@@ -68,7 +68,21 @@ let executor = CommandExecutor(
     responder: component(HachimanIdentity.responder, unavailable: "responder_unavailable"),
     shell: component(HachimanIdentity.responder, unavailable: "responder_unavailable"),
     shellAllowed: { await policy.current?.allowLiveShell == true })
-let fleetSync = FleetSync(link: fleet, health: health, store: store, executor: executor, policy: policy)
+// Security posture (FileVault, SIP, Gatekeeper, firewall, updates, remote access…),
+// refreshed every 6 hours off the heartbeat path and reported with each heartbeat.
+actor PostureCache {
+    var report: [String: JSONValue]?
+    func set(_ r: [String: JSONValue]) { report = r }
+}
+let postureCache = PostureCache()
+let postureTask = Task.detached {
+    while !Task.isCancelled {
+        await postureCache.set(MacPosture.report(PostureProbe.collectLive()))
+        try? await Task.sleep(for: .seconds(6 * 3600))
+    }
+}
+let fleetSync = FleetSync(link: fleet, health: health, store: store, executor: executor, policy: policy,
+                          posture: { await postureCache.report })
 
 // Persistence watching without Endpoint Security: the root responder snapshots
 // launchd items (every user's too); changes feed the same rules ES events would.

@@ -11,7 +11,7 @@ import { Page, PageHeader } from "../components/Layout";
 import { EmptyState, ErrorState, Skeleton } from "../components/States";
 import { Mono, Table, Td, Th, Tr } from "../components/Table";
 import { useGroups } from "../hooks/useGroups";
-import { COVERAGE_LABELS, findingsFromPosture } from "../lib/findings";
+import { COVERAGE_LABELS, POSTURE_FACTS, findingsFromPosture } from "../lib/findings";
 import { relative, shortTime } from "../lib/format";
 import { deviceStatus, reasonText } from "../lib/status";
 
@@ -101,6 +101,27 @@ export function DeviceDetail({ id, isAdmin }: { id: string; isAdmin: boolean }) 
                   ["Last verified (device clock)", shortTime(d.fda_reported_verified_at)],
                   ["Evidence valid until (server clock)", shortTime(d.fda_valid_until)],
                 ]} />
+              </Card>
+            )}
+            {!ios && d.posture && (
+              <Card>
+                <CardHeader title="Security posture" description="This Mac's security settings, checked every 6 hours."
+                  actions={risk && <Badge tone={risk[1]}>{risk[0]}</Badge>} />
+                {findings.length === 0 ? <EmptyState title="No posture issues found" /> : (
+                  <ul className="divide-y divide-line">
+                    {findings.map((f) => (
+                      <li key={f.id} className="px-4 py-3">
+                        <div className="flex items-center justify-between gap-3">
+                          <p className="font-medium" data-testid="posture-title">{f.title}</p>
+                          <SeverityBadge severity={f.severity} />
+                        </div>
+                        {f.remediation && <p className="mt-1 text-sm text-muted">{f.remediation}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <Facts rows={Object.entries(POSTURE_FACTS).filter(([k]) => d.posture?.[k] !== undefined)
+                  .map(([k, label]) => [label, <span className="tnum">{String(d.posture?.[k])}</span>])} />
               </Card>
             )}
             {!ios && d.status === "active" && <ResponseActions deviceId={d.id} isAdmin={isAdmin} />}

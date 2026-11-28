@@ -57,3 +57,21 @@ describe("DeviceDetail", () => {
     expect(container.querySelector("img")).toBeNull();
   });
 });
+
+describe("macOS posture", () => {
+  it("lists posture weaknesses with fixes and shows the raw facts", async () => {
+    serve({
+      ...base, platform: "macos", fda_state: "unknown", protection_status: "unprotected", current_protection: "unprotected",
+      last_reported_protection: "unprotected", reason: "no_health_evidence", coverage: null, group: null,
+      posture: { risk_level: "critical", findings: 2, "mac.sip_disabled": "critical", "mac.firewall_off": "medium",
+                 "posture.sip": "off", "posture.filevault": "on", "posture.firewall": "off", "posture.os_version": "27.2.1", "posture.admin_users": 1 },
+    });
+    render(<DeviceDetail id={ID} isAdmin={false} />);
+    expect(await screen.findByText("System Integrity Protection is off")).toBeInTheDocument();
+    const titles = screen.getAllByTestId("posture-title").map((e) => e.textContent);
+    expect(titles).toEqual(["System Integrity Protection is off", "Firewall is off"]);
+    expect(screen.getByText(/csrutil enable/)).toBeInTheDocument();
+    expect(screen.getByText("FileVault")).toBeInTheDocument();
+    expect(screen.getByText("27.2.1")).toBeInTheDocument();
+  });
+});

@@ -150,3 +150,24 @@ struct FleetCommandPollScheduleTests {
         #expect(!s.commandsDue(nowSeconds: 31))  // shares the failure backoff
     }
 }
+
+@Suite("Fleet sync: posture in heartbeats")
+struct FleetPostureTests {
+    @Test func heartbeatCarriesThePostureReport() async throws {
+        let t = ScriptedTransport()
+        let store = try LocalStore.inMemory()
+        let link = try makeLink(t, store: store)
+        try await link.configure(baseURL: "https://hachiman.example.com")
+        t.responses = [(201, #"{"device_id":"\#(deviceUUID)","credential":"\#(goodCredential)"}"#)]
+        try await link.enrol(token: "hme_" + String(repeating: "a", count: 43))
+        var facts = PostureFacts()
+        facts.fileVault = .off
+        let posture = MacPosture.report(facts)
+        let sync = FleetSync(link: link, health: HealthMonitor(), store: store, posture: { posture })
+        t.responses = [(200, "{}")]
+        await sync.tick(nowSeconds: 0)
+        let hb = try #require(t.requests.first { $0.url.path == "/api/v1/device/heartbeat" })
+        let body = try #require(hb.body.flatMap { try? StrictJSON.parse($0) })
+        #expect(body["posture"]?["mac.filevault_off"] == "high" && body["posture"]?["posture.filevault"] == "off")
+    }
+}
