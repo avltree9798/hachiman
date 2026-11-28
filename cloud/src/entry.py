@@ -28,6 +28,7 @@ from services.agent_updates import AgentUpdateService
 from services.commands import CommandService
 from services.ci_releases import AUDIENCE as CI_AUDIENCE, GITHUB_ISSUER, GITHUB_JWKS
 from services.content_lists import FeedError, ThreatFeed
+from services.malware_feed import MalwareFeed
 from services.notifications import NotificationService
 from services.overview import OverviewService
 from services.retention import RetentionService
@@ -44,6 +45,22 @@ async def _apns_send(url: str, headers: dict[str, str], body: bytes) -> tuple[in
 
     resp = await asyncio.wait_for(fetch(url, method="POST", headers=headers, body=body.decode()), timeout=10)
     return int(getattr(resp, "status", 0)), await resp.text()
+
+
+async def _post_form(url: str, headers: dict[str, str], form: dict[str, str]) -> Any:
+    """MalwareBazaar's API takes a form POST with the Auth-Key header."""
+    from urllib.parse import urlencode
+
+    resp = await fetch(url, method="POST", headers={**headers, "content-type": "application/x-www-form-urlencoded"}, body=urlencode(form))
+    status = int(getattr(resp, "status", 0))
+    text = await resp.text()
+    if status != 200:
+        try:
+            q = json.loads(text).get("query_status")
+        except (ValueError, AttributeError):
+            q = None
+        raise FeedError(status, q)
+    return json.loads(text)
 
 
 async def _get_json(url: str, headers: dict[str, str]) -> Any:
@@ -277,6 +294,7 @@ class Default(WorkerEntrypoint):  # type: ignore[misc]
             ("silent_agents", lambda db: SilentAgentSweep(db, clock).run()),
             ("agent_updates", lambda db: _agent_updates(db, clock, env)),
             ("notifications", lambda db: NotificationService(db, clock, post=_apns_send, console_url=_config(env).app_origin).deliver()),
+            ("malware_feed", lambda db: MalwareFeed(db, clock, auth_key=_config(env).abusech_auth_key, post_form=_post_form).run()),
             ("threat_feed", lambda db: ThreatFeed(db, clock, auth_key=_config(env).abusech_auth_key, fetch_json=_get_json).run()),
         ]
         for name, job in jobs:

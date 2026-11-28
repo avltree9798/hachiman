@@ -1,0 +1,29 @@
+schema_version: 1
+id: FILE-001
+version: 1
+platform: macos
+scope: endpoint
+title: Known malware file on disk
+description: >-
+  A file in a common drop location (Downloads, temporary and shared folders,
+  applications or a login item's program) has the SHA-256 of a known malware
+  sample from the deployment's malware hash list (abuse.ch MalwareBazaar).
+severity: high
+severity_rationale: An exact hash match to a reported malware sample, whether or not it has run yet.
+confidence: high
+false_positives:
+  - A hash wrongly reported to the public feed
+required_capabilities: [file.create]
+attack: [T1204.002]
+match:
+  all:
+    - field: kind
+      op: eq
+      value: file.observed
+    - field: target.sha256
+      op: in_ioc
+      value: file-sha256
+dedup_window_seconds: 86400
+action: alert
+recommended_next_steps:
+  - Contain the file (Contain executable) and check whether it ran (process list, forensic snapshot)

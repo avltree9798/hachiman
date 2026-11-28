@@ -70,3 +70,30 @@ struct ProcessPollerTests {
         #expect(Set(alerts.map(\.ruleID)) == ["CRED-001", "DEF-002"])
     }
 }
+
+@Suite("File reputation")
+struct FileReputationTests {
+    @Test func knownMalwareFileAndProcessAlertOnceTheListIsLoaded() async throws {
+        let store = try LocalStore.inMemory()
+        let bundle = try RuleBundle.decode(Data(contentsOf: repo.appending(path: "rules/dist/endpoint-rules.json")))
+        let p = DetectionPipeline(store: store, rules: bundle.rules, deviceID: "dev-1", iocs: .empty, capabilities: SensorCapabilities.macOSBaseline,
+                                  agents: AgentIdentities([]), selfProcesses: [], platform: .macos)
+        let bad = String(repeating: "5e", count: 32)
+        let scan: JSONValue = ["files": .array([["path": "/Users/a/Downloads/x.dmg", "sha256": .string(bad)],
+                                                ["path": "/Users/a/Downloads/ok.dmg", "sha256": .string(String(repeating: "6f", count: 32))]])]
+        try await p.ingestLocal(FileScanEvents.events(from: scan, nowMicros: now), source: "scan", nowMicros: now)
+        #expect(try store.alertCount() == 0)  // no list yet: nothing can match
+        await p.updateIOCs(MalwareHashes.lookup([bad]))
+        try await p.ingestLocal(FileScanEvents.events(from: scan, nowMicros: now + 1), source: "scan", nowMicros: now + 1)
+        let (alerts, _) = try store.listAlerts(status: nil, limit: 10, cursor: nil)
+        #expect(alerts.map(\.ruleID) == ["FILE-001"])
+        #expect(try store.eventCount() == 1)  // the clean file left no trace
+        // The same hash running (unsigned, from Downloads) trips EXEC-003, and EXEC-011 for the location.
+        let proc: JSONValue = ["processes": .array([["pid": 990, "ppid": 1, "ppid_start_time": 1, "uid": 501, "start_time": .int(now - 10),
+                                                     "executable_path": "/Users/a/Downloads/x", "is_platform_binary": false, "signing_flags": 0,
+                                                     "sha256": .string(bad), "args": .array(["x"])]])]
+        try await p.ingestLocal(ProcessEvents.events(from: proc), source: "poll", nowMicros: now + 2)
+        let ids = Set(try store.listAlerts(status: nil, limit: 10, cursor: nil).0.map(\.ruleID))
+        #expect(ids == ["FILE-001", "EXEC-003", "EXEC-011"], "got \(ids)")
+    }
+}

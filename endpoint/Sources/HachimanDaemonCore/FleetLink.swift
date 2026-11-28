@@ -176,6 +176,14 @@ public actor FleetLink {
         return PinnedActionKey(keyID: kid, publicKey: pk, deploymentID: dep)
     }
 
+    /// One signed page of the deployment's known-malware hashes (verified by the caller).
+    public func malwarePage(after: String) async throws -> Data {
+        guard after.isEmpty || (after.utf8.count == 64 && after.utf8.allSatisfy(Hex.isLowerHex)) else { throw FleetError.malformedResponse }
+        let resp = try await authorisedGet("/api/v1/device/malware-hashes" + (after.isEmpty ? "" : "?after=\(after)"))
+        guard resp.status == 200, resp.body.count <= ListVerifier.maxEnvelopeBytes else { throw FleetError.http(resp.status) }
+        return resp.body
+    }
+
     /// This device's effective policy, signed (verified by the caller).
     public func fetchConfig() async throws -> Data {
         let resp = try await authorisedGet("/api/v1/device/config")

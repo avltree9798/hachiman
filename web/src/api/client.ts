@@ -151,6 +151,7 @@ export class ApiClient {
   }
   deleteException(exceptionId: string) { return Promise.resolve().then(() => this.request("DELETE", `/alert-exceptions/${id(exceptionId)}`)); }
   relatedAlerts(alertId: string) { return Promise.resolve().then(() => this.request<RelatedAlerts>("GET", `/alerts/${id(alertId)}/related`)); }
+  malwareStatus() { return this.request<{ hash_count: number; last_success_at: string | null; last_error: string | null; configured: boolean }>("GET", "/malware-hashes/status"); }
   audit(cursor?: string) { return this.request<Page<AuditEntry>>("GET", `/audit${query({ cursor })}`); }
 }
 

@@ -87,10 +87,23 @@ public struct ListVerifier: Sendable {
 
     /// One page of malicious hosts. `after` must be the cursor this device asked for.
     public func verifyThreatPage(_ envelope: Data, after: String, nowMicros: Int64) throws -> (hosts: [String], next: String?) {
+        try verifyPage(envelope, type: "hachiman.threat_page", itemsKey: "hosts", after: after, nowMicros: nowMicros)
+    }
+
+    /// One page of known-malware SHA-256s (lowercase hex only).
+    public func verifyHashPage(_ envelope: Data, after: String, nowMicros: Int64) throws -> (hashes: [String], next: String?) {
+        let page = try verifyPage(envelope, type: "hachiman.malware_page", itemsKey: "hashes", after: after, nowMicros: nowMicros, maxItems: 5000)
+        guard page.hosts.allSatisfy(Self.isHex64) else { throw CommandRejection.malformed }
+        return (page.hosts, page.next)
+    }
+
+    func verifyPage(_ envelope: Data, type: String, itemsKey: String, after: String, nowMicros: Int64, maxItems: Int = ListVerifier.maxPageHosts) throws
+        -> (hosts: [String], next: String?)
+    {
         let p = try open(envelope)
-        guard Set(p.keys) == ["v", "type", "deployment_id", "device_id", "after", "hosts", "next", "issued_at", "not_after"],
-            p["v"]?.intValue == 1, p["type"]?.stringValue == "hachiman.threat_page",
-            let list = p["hosts"]?.arrayValue, list.count <= Self.maxPageHosts,
+        guard Set(p.keys) == ["v", "type", "deployment_id", "device_id", "after", itemsKey, "next", "issued_at", "not_after"],
+            p["v"]?.intValue == 1, p["type"]?.stringValue == type,
+            let list = p[itemsKey]?.arrayValue, list.count <= maxItems,
             let issued = p["issued_at"]?.stringValue.flatMap(UTCTimestamp.parseMicros),
             let notAfter = p["not_after"]?.stringValue.flatMap(UTCTimestamp.parseMicros)
         else { throw CommandRejection.malformed }

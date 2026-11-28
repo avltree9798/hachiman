@@ -80,13 +80,32 @@ let networkTask = Task.detached {
         try? await Task.sleep(for: .seconds(30))
     }
 }
+// File reputation: the deployment's known-malware hashes (signed pages from the console),
+// matched on this Mac against running programs (EXEC-003) and files on disk (FILE-001).
+let responderClient = component(HachimanIdentity.responder, unavailable: "responder_unavailable")
+let malware = MalwareHashes(link: fleet, pipeline: pipeline, path: config.dataDirectory + "/malware-hashes.txt")
+await malware.loadSaved()
+let fileScanner = FileScanner(pipeline: pipeline, fetch: { await responderClient.snapshot("file_hashes") })
 let executor = CommandExecutor(
     store: store, health: health, link: fleet,
     isolation: filterClient,
     responder: component(HachimanIdentity.responder, unavailable: "responder_unavailable"),
     shell: component(HachimanIdentity.responder, unavailable: "responder_unavailable"),
     shellAllowed: { await policy.current?.allowLiveShell == true },
-    network: { await network.reportIfReachable() })
+    network: { await network.reportIfReachable() },
+    scanFiles: { await fileScanner.scan(nowMicros: UTCTimestamp.micros(Date())) })
+let reputationTask = Task.detached {
+    var lastScan = Date.distantPast
+    while !Task.isCancelled {
+        // A new list triggers a scan; otherwise scan once a day (only changed files are re-hashed).
+        let fresh = await malware.sync()
+        if (fresh ?? 0) > 0 || Date().timeIntervalSince(lastScan) > 86_400, await malware.count > 0 {
+            _ = await fileScanner.scan(nowMicros: UTCTimestamp.micros(Date()))
+            lastScan = Date()
+        }
+        try? await Task.sleep(for: .seconds(1800))
+    }
+}
 // Security posture (FileVault, SIP, Gatekeeper, firewall, updates, remote access…),
 // refreshed every 6 hours off the heartbeat path and reported with each heartbeat.
 actor PostureCache {
@@ -122,7 +141,6 @@ let fleetSync = FleetSync(link: fleet, health: health, store: store, executor: e
 
 // Persistence watching without Endpoint Security: the root responder snapshots
 // launchd items (every user's too); changes feed the same rules ES events would.
-let responderClient = component(HachimanIdentity.responder, unavailable: "responder_unavailable")
 let persistence = PersistenceMonitor(store: store, pipeline: pipeline, fetch: {
     guard let v = await responderClient.snapshot("persistence") else { return nil }
     return try? PersistenceInventory.decode(v)

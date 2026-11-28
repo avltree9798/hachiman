@@ -11,7 +11,7 @@ import { EmptyState } from "./States";
 export const ACTION_LABELS: Record<ActionName, string> = {
   collect_diagnostics: "Collect diagnostics", collect_processes: "Process list", collect_software: "Software inventory", collect_network: "Recent connections", contain_executable: "Contain executable", isolate: "Isolate from network", release: "Release from isolation",
   kill_process: "Kill process", quarantine_file: "Quarantine file", kill_process_tree: "Kill process tree",
-  remove_persistence: "Remove login item", collect_forensics: "Forensic snapshot",
+  remove_persistence: "Remove login item", collect_forensics: "Forensic snapshot", scan_files: "Scan for known malware",
 };
 const STATUS: Record<ActionStatus, [string, Tone]> = {
   pending: ["Waiting for the device", "neutral"], delivered: ["Running on the device", "accent"], succeeded: ["Succeeded", "ok"],
@@ -264,6 +264,7 @@ export function ResponseActions({ deviceId, isAdmin }: { deviceId: string; isAdm
             <Button disabled={busy} onClick={() => void send("collect_software", {}, "List the apps installed on this Mac?")}>List software</Button>
             <Button disabled={busy} onClick={() => void send("collect_network", {}, "Show this Mac's recent network connections?")}>Recent connections</Button>
             <Button disabled={busy} onClick={() => void send("collect_forensics", {}, "Collect a forensic snapshot (login items, recent downloads and where they came from)?")}>Forensic snapshot</Button>
+            <Button disabled={busy} onClick={() => void send("scan_files", {}, "Scan this Mac's Downloads, shared and temporary folders, apps and login items for known malware? Only matches are reported.")}>Scan for malware</Button>
             <Button disabled={busy} variant="danger" onClick={() => void send("isolate", {}, "Isolate this Mac? It will only be able to reach this console until released.")}>Isolate from network</Button>
             <Button disabled={busy} onClick={() => void send("release", {}, "Release this Mac from network isolation?")}>Release from isolation</Button>
             <Button disabled={busy} variant="ghost" aria-expanded={form === "kill"} onClick={() => setForm(form === "kill" ? null : "kill")}>Kill process…</Button>

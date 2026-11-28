@@ -44,6 +44,7 @@ let busy = Busy()
 
 let vault = FileQuarantine(vault: dir.appending(path: "Quarantine"))
 let processWatch = ProcessWatch()
+let fileScan = FileScan()
 
 let handler = PrivilegedRequestHandler(component: .responder, gate: gate, now: { Int64(Date().timeIntervalSince1970 * 1_000_000) }) { cmd in
     switch cmd.action {
@@ -118,6 +119,7 @@ let handler = PrivilegedRequestHandler(component: .responder, gate: gate, now: {
 let listener = PrivilegedListener(machServiceName: HachimanIdentity.privilegedService(teamID: team, component: HachimanIdentity.responder),
                                   daemonRequirement: daemonReq, handler: handler,
                                   snapshots: ["persistence": { (try? PersistenceInventory.encode(PersistenceInventory.collect())) ?? .null },
-                                              "process_new": { processWatch.poll() }])
+                                              "process_new": { processWatch.poll() },
+                                              "file_hashes": { fileScan.scan() }])
 listener.resume()
 withExtendedLifetime(listener) { dispatchMain() }

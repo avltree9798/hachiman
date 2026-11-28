@@ -27,6 +27,7 @@ from services.push import ApnsSigner, PushService
 from services.agent_updates import AgentUpdateService
 from services.ci_releases import CiReleaseService
 from services.exceptions import ExceptionService
+from services.malware_feed import MalwareFeed, malware_page
 from services.notifications import SEND_NOW, NotificationService
 from services.devices import DeviceService
 from services.group_policies import GroupPolicyService
@@ -70,6 +71,7 @@ class Config:
     ci_verifier: Any = None  # JwtVerifier for GitHub Actions OIDC tokens
     ci_repository: str | None = None  # OWNER/REPO whose release workflow may upload
     http_post: Any = None  # (url, headers, body) -> (status, text): outbound webhooks
+    post_form: Any = None  # (url, headers, form) -> JSON: MalwareBazaar
 
     @property
     def max_batch(self) -> int:
@@ -797,3 +799,17 @@ async def create_exception(app: App, ctx: Ctx) -> Response:
 async def delete_exception(app: App, ctx: Ctx) -> Response:
     await ExceptionService(ctx.db, app.clock).delete(ctx.match["id"], actor_id=member_id(ctx), request_id=ctx.request_id)
     return ok(ctx, {"deleted": True})
+
+
+# ------------------------------------------------------------------ file reputation (known-malware hashes)
+
+@route("GET", "/device/malware-hashes", "device")
+async def device_malware_hashes(app: App, ctx: Ctx) -> Response:
+    if ctx.actor["device"]["platform"] != "macos":
+        raise ApiError(404, "not_found", "not found")
+    return ok(ctx, await malware_page(ctx.db, app.clock, app.commands(ctx), ctx.actor["device"]["id"], ctx.params.get("after")))
+
+
+@route("GET", "/malware-hashes/status", "human")
+async def malware_status(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await MalwareFeed(ctx.db, app.clock, auth_key=app.config.abusech_auth_key, post_form=None).status())

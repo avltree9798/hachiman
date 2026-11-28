@@ -53,7 +53,7 @@ def _int(v: Any, lo: int, hi: int, name: str) -> int:
 def validate_params(action: Any, params: Any) -> dict[str, Any]:
     if not isinstance(params, dict):
         raise schema_error("params must be an object")
-    if action in ("collect_diagnostics", "isolate", "release", "collect_processes", "collect_software", "collect_network", "collect_forensics"):
+    if action in ("collect_diagnostics", "isolate", "release", "collect_processes", "collect_software", "collect_network", "collect_forensics", "scan_files"):
         if params:
             raise schema_error(f"{action} takes no parameters")
         return {}
@@ -142,7 +142,7 @@ class CommandService:
     def sign_list(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Content lists for devices (ad rules, malicious hosts). Distinct payload types,
         so a list can never be accepted as a command or a policy."""
-        assert payload.get("type") in ("hachiman.list", "hachiman.threat_page")
+        assert payload.get("type") in ("hachiman.list", "hachiman.threat_page", "hachiman.malware_page")
         return json.loads(self._sign(payload))
 
     def _sign(self, payload: dict[str, Any]) -> str:

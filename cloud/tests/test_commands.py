@@ -255,3 +255,9 @@ async def test_cleanup_actions_are_validated(app):
     for action, params in bad:
         st, _, _ = await issue(app, dev["device_id"], action=action, params=params)
         assert st == 422, (action, params)
+
+
+async def test_scan_files_takes_no_parameters(app):
+    dev = await enrol(app)
+    assert (await issue(app, dev["device_id"], action="scan_files"))[0] == 201
+    assert (await issue(app, dev["device_id"], action="scan_files", params={"path": "/"}))[0] == 422

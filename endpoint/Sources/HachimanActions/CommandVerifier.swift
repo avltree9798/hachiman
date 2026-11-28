@@ -50,6 +50,7 @@ public enum ResponseAction: Sendable, Equatable {
     case removePersistence(path: String, sha256: String)
     case killProcessTree(pid: Int32, startTimeMicros: Int64)
     case collectForensics
+    case scanFiles
 
     public var name: String {
         switch self {
@@ -68,6 +69,7 @@ public enum ResponseAction: Sendable, Equatable {
         case .removePersistence: "remove_persistence"
         case .killProcessTree: "kill_process_tree"
         case .collectForensics: "collect_forensics"
+        case .scanFiles: "scan_files"
         }
     }
 }
@@ -106,6 +108,9 @@ public enum ActionValidation {
         case "collect_forensics":
             guard params.isEmpty else { throw CommandRejection.invalidParams }
             return .collectForensics
+        case "scan_files":
+            guard params.isEmpty else { throw CommandRejection.invalidParams }
+            return .scanFiles
         case "remove_persistence":
             guard Set(params.keys) == ["path", "sha256"], let path = params["path"]?.stringValue, let sha = params["sha256"]?.stringValue,
                 isLaunchdPlistPath(path), isSHA256(sha)

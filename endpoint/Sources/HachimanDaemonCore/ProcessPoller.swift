@@ -17,7 +17,7 @@ public enum ProcessEvents {
                 "executable_path": .string(path), "executable_basename": .string((path as NSString).lastPathComponent),
                 "is_platform_binary": p["is_platform_binary"] ?? false,
             ]
-            for k in ["uid", "signing_id", "team_id", "signing_flags"] { if let v = p[k] { proc[k] = v } }
+            for k in ["uid", "signing_id", "team_id", "signing_flags", "sha256"] { if let v = p[k] { proc[k] = v } }
             if let args = p["args"]?.arrayValue {
                 proc["args_text"] = .string(String(args.compactMap(\.stringValue).joined(separator: " ").prefix(2048)))
             }

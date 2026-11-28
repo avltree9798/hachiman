@@ -16,6 +16,25 @@ public final class ProcessWatch: @unchecked Sendable {
 
     let lock = NSLock()
     var seen: [pid_t: Int64] = [:]  // pid -> start time of the instance already reported
+    var hashes: [String: (FileScan.Key, String)] = [:]  // executable path -> identity + SHA-256
+    public static let maxHashBytesPerPoll: Int64 = 256 << 20
+
+    /// SHA-256 of a non-Apple executable, cached by file identity; bounded per poll so a burst of
+    /// new large programs can't stall polling (they're hashed on a later poll instead).
+    func executableHash(_ path: String, budget: inout Int64) -> String? {
+        var st = stat()
+        guard lstat(path, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG, st.st_size > 0, st.st_size <= FileScan.maxFileBytes else { return nil }
+        let key = FileScan.Key(dev: st.st_dev, ino: st.st_ino, size: st.st_size, mtime: st.st_mtimespec.tv_sec)
+        if let c = lock.withLock({ hashes[path] }), c.0 == key { return c.1 }
+        guard budget >= Int64(st.st_size) else { return nil }
+        budget -= Int64(st.st_size)
+        guard let sha = Containment.sha256(path: path) else { return nil }
+        lock.withLock {
+            if hashes.count > 5000 { hashes.removeAll() }
+            hashes[path] = (key, sha)
+        }
+        return sha
+    }
 
     public init() {}
 
@@ -80,6 +99,7 @@ public final class ProcessWatch: @unchecked Sendable {
         }
         fresh.sort { $0.start < $1.start }  // parents before children
         var rows: [JSONValue] = []
+        var hashBudget = Self.maxHashBytesPerPoll
         for i in fresh.prefix(Self.maxNewPerPoll) {
             guard let path = ProcessResponder.executablePath(pid: i.pid) else { continue }
             let sig = ProcessInventory.signingInfo(i.pid)
@@ -92,6 +112,7 @@ public final class ProcessWatch: @unchecked Sendable {
             if let s = sig.identifier { r["signing_id"] = .string(String(s.prefix(256))) }
             if let f = Self.signingFlags(i.pid) { r["signing_flags"] = .int(Int64(f)) }
             if let a = Self.arguments(i.pid) { r["args"] = .array(a.map { .string($0) }) }
+            if !sig.platform, let sha = executableHash(path, budget: &hashBudget) { r["sha256"] = .string(sha) }
             rows.append(.object(r))
         }
         return ["processes": .array(rows), "dropped": .int(Int64(max(0, fresh.count - Self.maxNewPerPoll)))]

@@ -22,7 +22,7 @@ public actor DetectionPipeline {
     let deviceID: String
     let platform: Platform
     let engines: [RuleEngine]
-    let iocs: IOCLookup
+    var iocs: IOCLookup
     let iocDigestSets: [String: Set<String>]
     let agents: AgentIdentities
     let selfProcesses: Set<ProcessKey>
@@ -51,6 +51,12 @@ public actor DetectionPipeline {
     }
 
     public func setProductionMode(_ on: Bool) { productionMode = on }
+
+    /// Replaces the indicator sets (e.g. after downloading the deployment's malware hash list).
+    public func updateIOCs(_ lookup: IOCLookup) {
+        iocs = lookup
+        for e in engines { e.updateIOCs(lookup) }
+    }
 
     /// Applies a verified console policy. Unknown severities are ignored, never guessed.
     public func applyPolicy(disabledRules: Set<String>, severityOverrides: [String: String]) {
@@ -100,6 +106,8 @@ public actor DetectionPipeline {
 
     /// Events produced on this Mac outside the ES sensor (e.g. persistence snapshots).
     /// Each event's ID is derived from its content, so re-ingesting the same snapshot is a no-op.
+    func alertCountForScan() throws -> Int { try store.alertCount() }
+
     var lastLocalDigest: String?
     func lastEventIDForTesting() -> String? { lastLocalDigest }
 
@@ -190,7 +198,7 @@ public actor DetectionPipeline {
         let event = JSONValue.object(e)
         let matched = try evaluate(event, ancestry: ancestry, eventID: eventID, occurred: occurred, nowMicros: nowMicros)
         // Polled process starts are many and mostly routine: keep only the ones a rule matched.
-        if source == "poll", !matched { return }
+        if source == "poll" || source == "scan", !matched { return }
         try store.insertEvent(id: eventID, occurredAt: occurred, observedAt: nowMicros, kind: kind, processInstanceID: procKey?.instanceID,
                               payload: Self.withoutArguments(event), priority: matched ? 1 : 0)
     }

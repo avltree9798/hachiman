@@ -29,9 +29,11 @@ export function Lists() {
   const [picked, setPicked] = useState<Picked | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [malware, setMalware] = useState<{ hash_count: number; last_success_at: string | null; last_error: string | null; configured: boolean } | null>(null);
 
   const load = useCallback(async () => {
     try { setData(await api.contentLists()); } catch (e) { setError(e instanceof ApiError ? e.message : "Couldn't load lists."); }
+    try { setMalware(await api.malwareStatus()); } catch { setMalware(null); }
   }, []);
   useEffect(() => { void load(); }, [load]);
 
@@ -106,6 +108,17 @@ export function Lists() {
                 <span>{t.host_count.toLocaleString()} domains</span>
                 {t.last_error ? <Badge tone="danger">Last fetch failed ({t.last_error})</Badge> : <Badge>Updated {relative(t.last_success_at)}</Badge>}
                 {t.last_error?.includes("unknown_auth_key") && <span className="text-xs text-muted">abuse.ch didn't accept the key. Check ABUSECH_AUTH_KEY is your Auth-Key from auth.abuse.ch.</span>}
+              </div>
+            )}
+          </CardBody>
+        </Card>
+        <Card>
+          <CardHeader title="Known-malware files" description="SHA-256s of malware samples reported in the last 60 days (abuse.ch MalwareBazaar). Macs match them locally against running programs, login items, apps and downloads." />
+          <CardBody className="text-sm">
+            {!malware ? <p className="text-muted">Loading…</p> : !malware.configured ? <p>Uses the same ABUSECH_AUTH_KEY as malicious domains.</p> : (
+              <div className="flex flex-wrap items-center gap-3">
+                <span>{malware.hash_count.toLocaleString()} hashes</span>
+                {malware.last_error ? <Badge tone="danger">Last fetch failed ({malware.last_error})</Badge> : <Badge>Updated {relative(malware.last_success_at)}</Badge>}
               </div>
             )}
           </CardBody>

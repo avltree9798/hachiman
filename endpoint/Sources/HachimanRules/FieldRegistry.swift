@@ -14,7 +14,7 @@ public enum FieldRegistry {
         "process.interpreter_family": .string, "process.args_text": .string, "context.working_directory": .string,
         "context.package_ancestry.tool_family": .string, "context.tool_attribution.agent": .string,
         "context.tool_attribution.confidence": .string, "context.mcp_server_identity": .string,
-        "target.path": .string, "target.action": .string, "target.result": .string,
+        "target.path": .string, "target.sha256": .string, "target.action": .string, "target.result": .string,
         "persistence.item_type": .string, "persistence.action": .string, "persistence.executable_path": .string,
         "persistence.executable_signature_status": .string, "persistence.url": .string,
         "security.xprotect.malware_identifier": .string, "security.xprotect.detected_path": .string,
@@ -27,8 +27,8 @@ public enum FieldRegistry {
         "network.protocol": .string, "network.app": .string, "tamper.reason": .string,
     ]
 
-    public static let digestLengths: [String: Int] = ["process.sha256": 64, "process.cdhash": 40]
-    public static let iocFields: Set<String> = ["process.sha256", "process.cdhash", "url.hostname"]
+    public static let digestLengths: [String: Int] = ["process.sha256": 64, "process.cdhash": 40, "target.sha256": 64]
+    public static let iocFields: Set<String> = ["process.sha256", "process.cdhash", "target.sha256", "url.hostname"]
     public static let capabilities: Set<String> = [
         "process.exec", "process.fork", "process.exit", "process.hash_enrichment", "process.ancestry", "process.args", "file.create",
         "file.write", "file.rename", "file.unlink", "persistence.btm", "security.xprotect", "security.gatekeeper",

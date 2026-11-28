@@ -46,8 +46,8 @@ CAPABILITIES = {
 STRING_OPS = {"eq", "in", "prefix", "suffix", "contains"}
 INT_OPS = {"eq", "in", "gt", "gte", "lt", "lte"}
 BOOL_OPS = {"eq", "in"}
-DIGEST_FIELDS = {"process.sha256": 64, "process.cdhash": 40}
-IOC_FIELDS = {"process.sha256", "process.cdhash", "url.hostname", "alert.ioc"}
+DIGEST_FIELDS = {"process.sha256": 64, "process.cdhash": 40, "target.sha256": 64}
+IOC_FIELDS = {"process.sha256", "process.cdhash", "target.sha256", "url.hostname", "alert.ioc"}
 
 MAX_PREDICATES = 512
 MAX_DEPTH = 16

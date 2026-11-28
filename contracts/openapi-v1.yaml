@@ -561,6 +561,20 @@ paths:
       responses:
         '200': {description: OK}
         default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /device/malware-hashes:
+    get:
+      summary: Signed, device-bound page of known-malware SHA-256s (?after=sha256; Macs only)
+      x-actor: device
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /malware-hashes/status:
+    get:
+      summary: Known-malware hash feed status
+      x-actor: human
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
   /device/unenrol:
     post:
       summary: Local unenrolment: revoke this device's credential (audited)

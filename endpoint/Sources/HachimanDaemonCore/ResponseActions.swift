@@ -76,11 +76,14 @@ public actor CommandExecutor {
     let shellAllowed: @Sendable () async -> Bool
     /// Recent connections seen by the network filter (nil when the filter isn't running).
     let network: @Sendable () async -> JSONValue?
+    let scanFiles: @Sendable () async -> JSONValue?
 
     public init(store: LocalStore, health: HealthMonitor, link: FleetLink, isolation: any IsolationControlling, responder: any SensorResponding,
                 shell: any ShellLaunching = UnavailableShell(), shellAllowed: @escaping @Sendable () async -> Bool = { false },
-                network: @escaping @Sendable () async -> JSONValue? = { nil }) {
+                network: @escaping @Sendable () async -> JSONValue? = { nil },
+                scanFiles: @escaping @Sendable () async -> JSONValue? = { nil }) {
         self.network = network
+        self.scanFiles = scanFiles
         self.store = store
         self.health = health
         self.link = link
@@ -174,6 +177,11 @@ public actor CommandExecutor {
             case .collectForensics:
                 let out = try await responder.cleanup(ctx)
                 return ("succeeded", nil, out)
+            case .scanFiles:
+                // Daemon-run: the responder hashes, the daemon matches against the malware list and raises FILE-001.
+                guard let out = await scanFiles(), out["status"] == "ok" else { return ("rejected", "responder_unavailable", nil) }
+                let n = out["matches"]?.intValue ?? 0
+                return ("succeeded", "\(out["files_hashed"]?.intValue ?? 0) files checked, \(n) known-malware match\(n == 1 ? "" : "es")", out)
             case .updateAgent(let version, _, _):
                 // The responder verifies and installs, then restarts the agent shortly after this result is reported.
                 let out = try await responder.update(ctx)

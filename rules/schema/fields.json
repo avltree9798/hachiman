@@ -35,6 +35,7 @@
     "context.tool_attribution.confidence": "string",
     "context.mcp_server_identity": "string",
     "target.path": "string",
+    "target.sha256": "string",
     "target.action": "string",
     "target.result": "string",
     "persistence.item_type": "string",

@@ -82,7 +82,7 @@ public enum UploadSnapshot {
             "executable_path": true, "executable_basename": false, "signing_id": false, "team_id": false,
             "signature_status": false, "cdhash": false, "sha256": false, "tool_family": false, "is_platform_binary": false,
         ],
-        "target": ["path": true, "action": false, "result": false],
+        "target": ["path": true, "action": false, "result": false, "sha256": false, "detection": false],
         "persistence": ["item_type": false, "action": false, "executable_path": true, "executable_sha256": false, "label": false,
                         "executable_signature_status": false, "change": false],
         "security": [:],

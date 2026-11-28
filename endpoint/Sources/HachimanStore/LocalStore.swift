@@ -260,7 +260,7 @@ public final class LocalStore: Sendable {
         if let payload = try String.fetchOne(db, sql: "SELECT snapshot FROM alert_evidence WHERE alert_id = ? ORDER BY rowid DESC LIMIT 1",
                                              arguments: [alertID]),
             let ev = try? StrictJSON.parse(Data(payload.utf8)),
-            let sha = (ev.resolve("process.sha256") ?? ev.resolve("persistence.executable_sha256"))?.stringValue,
+            let sha = (ev.resolve("process.sha256") ?? ev.resolve("persistence.executable_sha256") ?? ev.resolve("target.sha256"))?.stringValue,
             sha.utf8.count == 64, sha.utf8.allSatisfy({ (0x30...0x39).contains($0) || (0x61...0x66).contains($0) })
         {
             alert["target_sha256"] = .string(sha)
