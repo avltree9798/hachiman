@@ -15,13 +15,20 @@ IDENTITY="$(security find-identity -v -p codesigning | awk -v t="$TEAM" '/"Apple
 [ -n "$IDENTITY" ] || { echo "no Apple Development / Developer ID signing identity in your keychain" >&2; exit 69; }
 
 mkdir -p "$EP/Config/Embedded/Local"
+# Version: HACHIMAN_VERSION if set (scripts/release-macos-agent.sh), else the one in Config/Embedded.
+VERSION="${HACHIMAN_VERSION:-$(/usr/bin/plutil -extract CFBundleShortVersionString raw "$EP/Config/Embedded/daemon-Info.plist")}"
+[[ "$VERSION" =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$ ]] || { echo "invalid version $VERSION" >&2; exit 64; }
 for n in daemon cli responder; do
   /usr/bin/plutil -replace HachimanTeamID -string "$TEAM" -o "$EP/Config/Embedded/Local/$n-Info.plist" "$EP/Config/Embedded/$n-Info.plist"
+  /usr/bin/plutil -replace CFBundleShortVersionString -string "$VERSION" "$EP/Config/Embedded/Local/$n-Info.plist"
 done
 # The daemon checks the installed rule bundle against this hash (tamper protection).
 RULES_SHA="$(/usr/bin/shasum -a 256 "$ROOT/rules/dist/endpoint-rules.json" | cut -d' ' -f1)"
 /usr/bin/plutil -insert HachimanRulesSHA256 -string "$RULES_SHA" "$EP/Config/Embedded/Local/daemon-Info.plist"
 
+# The Info.plists are linker inputs SwiftPM doesn't track: force a relink so a new
+# version or team ID always lands in the binaries (checked again after signing).
+touch "$EP/Sources/HachimanDaemon/main.swift" "$EP/Sources/HachimanCLI/main.swift" "$EP/Sources/HachimanResponder/main.swift"
 (cd "$EP" && swift build -c release --product hachimand && swift build -c release --product hachimanctl \
   && swift build -c release --product hachiman-responder)
 BIN="$(cd "$EP" && swift build -c release --show-bin-path)"
@@ -42,5 +49,9 @@ for pair in "hachimand:uk.co.avltree9798.hachiman.daemon" "hachimanctl:uk.co.avl
   codesign --verify --strict "$OUT/$f"
   codesign --verify -R="anchor apple generic and identifier \"$id\" and certificate leaf[subject.OU] = \"$TEAM\"" "$OUT/$f"
 done
+for f in hachimand hachimanctl hachiman-responder; do
+  launchctl plist __TEXT,__info_plist "$OUT/$f" | grep -q "\"CFBundleShortVersionString\" = \"$VERSION\";" \
+    || { echo "$f doesn't carry version $VERSION" >&2; exit 70; }
+done
 /usr/bin/shasum -a 256 "$OUT"/* > "$OUT/SHA256SUMS"
-echo "built and verified: $OUT"
+echo "built and verified: $OUT (version $VERSION)"

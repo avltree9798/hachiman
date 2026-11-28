@@ -46,6 +46,7 @@ public enum ResponseAction: Sendable, Equatable {
     case collectNetwork
     case containExecutable(sha256: String, quarantine: Bool)
     case hunt(type: String, value: String)
+    case updateAgent(version: String, url: String, sha256: String, size: Int)
 
     public var name: String {
         switch self {
@@ -60,6 +61,7 @@ public enum ResponseAction: Sendable, Equatable {
         case .collectNetwork: "collect_network"
         case .containExecutable: "contain_executable"
         case .hunt: "hunt"
+        case .updateAgent: "update_agent"
         }
     }
 }
@@ -125,6 +127,12 @@ public enum ActionValidation {
                 case .bool(let q)? = params["quarantine"]
             else { throw CommandRejection.invalidParams }
             return .containExecutable(sha256: sha, quarantine: q)
+        case "update_agent":
+            guard Set(params.keys) == ["version", "url", "sha256", "size"], let v = params["version"]?.stringValue, isAgentVersion(v),
+                let url = params["url"]?.stringValue, isAgentReleaseURL(url, version: v), let sha = params["sha256"]?.stringValue, isSHA256(sha),
+                let size = params["size"]?.intValue, (1...Int64(maxAgentUpdateBytes)).contains(size)
+            else { throw CommandRejection.invalidParams }
+            return .updateAgent(version: v, url: url, sha256: sha, size: Int(size))
         case "shell_open":
             guard Set(params.keys) == ["session_id", "max_seconds"], let sid = params["session_id"]?.stringValue, isUUID(sid),
                 let secs = params["max_seconds"]?.intValue, (60...1800).contains(secs)
@@ -133,6 +141,25 @@ public enum ActionValidation {
         default:
             throw CommandRejection.unsupportedAction
         }
+    }
+
+    public static let maxAgentUpdateBytes = 100 << 20
+
+    /// MAJOR.MINOR.PATCH, each 1-4 digits. Same rule as the console.
+    public static func isAgentVersion(_ s: String) -> Bool {
+        let parts = s.split(separator: ".", omittingEmptySubsequences: false)
+        return parts.count == 3 && parts.allSatisfy { (1...4).contains($0.count) && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) }
+    }
+
+    /// Only a GitHub release asset named for this version: https://github.com/OWNER/REPO/releases/download/TAG/hachiman-agent-VERSION.tar.gz
+    public static func isAgentReleaseURL(_ s: String, version: String) -> Bool {
+        guard s.utf8.count <= 512, let u = URLComponents(string: s), u.scheme == "https", u.host == "github.com", u.port == nil,
+            u.user == nil, u.password == nil, u.query == nil, u.fragment == nil
+        else { return false }
+        let p = u.path.split(separator: "/", omittingEmptySubsequences: false)
+        func token(_ x: Substring) -> Bool { !x.isEmpty && x != "." && x != ".." && x.utf8.allSatisfy { (0x30...0x39).contains($0) || (0x41...0x5A).contains($0) || (0x61...0x7A).contains($0) || $0 == 0x2D || $0 == 0x2E || $0 == 0x5F } }
+        return p.count == 7 && p[0].isEmpty && token(p[1]) && token(p[2]) && p[3] == "releases" && p[4] == "download" && token(p[5])
+            && p[6] == "hachiman-agent-\(version).tar.gz"
     }
 
     /// Same rules as the cloud (and HuntQuery on the responder).

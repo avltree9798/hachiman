@@ -460,6 +460,33 @@ paths:
       responses:
         '200': {description: OK}
         default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /agent-releases:
+    get:
+      summary: Registered Mac agent releases, auto-update setting and fleet versions
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+    post:
+      summary: Register a Mac agent release (GitHub asset URL, size, SHA-256)
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /agent-releases/{version}/deploy:
+    post:
+      summary: Send a signed update to Macs older than this release (one Mac, a group or all)
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
+  /agent-updates/config:
+    put:
+      summary: Turn automatic Mac agent updates on or off and choose the target release
+      x-actor: admin
+      responses:
+        '200': {description: OK}
+        default: {description: 'Error envelope {error:{code,message,request_id}}'}
   /device/unenrol:
     post:
       summary: Local unenrolment: revoke this device's credential (audited)

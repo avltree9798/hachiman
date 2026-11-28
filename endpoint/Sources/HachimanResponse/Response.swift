@@ -20,6 +20,14 @@ public enum ResponseFailure: String, Error, Sendable, Equatable {
     case trustMismatch = "trust_mismatch"
     case notOptedIn = "shell_not_enabled_on_device"
     case sessionBusy = "shell_session_busy"
+    case updateNotNewer = "update_not_newer"
+    case updateDownloadFailed = "update_download_failed"
+    case updateDigestMismatch = "update_digest_mismatch"
+    case updateBadArchive = "update_bad_archive"
+    case updateSignatureInvalid = "update_signature_invalid"
+    case updateVersionMismatch = "update_version_mismatch"
+    case updateRulesMismatch = "update_rules_mismatch"
+    case updateInstallFailed = "update_install_failed"
 }
 
 // MARK: - Processes
@@ -401,7 +409,7 @@ public struct PrivilegedRequestHandler: Sendable {
         switch (component, a) {
         case (.network, .isolate), (.network, .release),
              (.responder, .killProcess), (.responder, .quarantineFile), (.responder, .shellOpen), (.responder, .collectProcesses),
-             (.responder, .containExecutable), (.responder, .hunt): true
+             (.responder, .containExecutable), (.responder, .hunt), (.responder, .updateAgent): true
         default: false
         }
     }

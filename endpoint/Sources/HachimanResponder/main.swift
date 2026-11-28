@@ -61,6 +61,24 @@ let handler = PrivilegedRequestHandler(component: .responder, gate: gate, now: {
     case .containExecutable(let sha, let quarantine):
         let out = Containment(vault: vault).contain(sha256: sha, quarantine: quarantine, commandID: cmd.id)
         return PrivilegedResult("killed \(out.killed.count) process(es), quarantined \(out.quarantined.count) file(s)", output: out.json)
+    case .updateAgent(let version, let url, let sha, let size):
+        guard busy.claim() else { throw ResponseFailure.sessionBusy }
+        defer { busy.release() }
+        let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
+        let staging = try PrivateDirectory.ensure(dir.appending(path: "Updates").path)
+        let detail = try AgentUpdater(teamID: team, currentVersion: current, layout: .init(stagingDirectory: staging.path))
+            .run(version: version, url: url, sha256: sha, size: size)
+        // Let the daemon report this result, then restart it on the new binary. This
+        // responder exits too; launchd starts the new one on the next request.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 20) {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+            p.arguments = ["kickstart", "-k", "system/\(HachimanIdentity.daemon)"]
+            try? p.run()
+            p.waitUntilExit()
+            exit(0)
+        }
+        return PrivilegedResult(detail, output: ["detail": .string(detail), "version": .string(version)])
     case .shellOpen(let sessionID, let maxSeconds):
         guard ShellOptIn().isAllowed else { throw ResponseFailure.notOptedIn }
         guard let t = try trust.load(), let stored = try? credentials.load(), stored.deviceID == t.deviceID,

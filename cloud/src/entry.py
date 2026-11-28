@@ -24,6 +24,8 @@ from auth.jwt import JwksCache, JwtVerifier
 from common import Clock
 from correlation.fleet import FleetCorrelator, load_fleet_rules
 from db import Database, run_migrations
+from services.agent_updates import AgentUpdateService
+from services.commands import CommandService
 from services.content_lists import ThreatFeed
 from services.overview import OverviewService
 from services.retention import RetentionService
@@ -142,6 +144,14 @@ async def _body(request: Any, headers: dict[str, str]) -> bytes:
     return (await request.text()).encode("utf-8")
 
 
+async def _agent_updates(db: Database, clock: Clock, env: Any) -> Any:
+    cfg = _config(env)
+    if not cfg.action_key_id or not cfg.action_signing_seed:
+        return {"skipped": "no_signing_key"}
+    commands = CommandService(db, clock, deployment_id=cfg.deployment_id, key_id=cfg.action_key_id, seed=cfg.action_signing_seed)
+    return await AgentUpdateService(db, clock, commands).run()
+
+
 class Default(WorkerEntrypoint):  # type: ignore[misc]
     async def fetch(self, request: Any) -> Any:
         from urllib.parse import urlsplit
@@ -171,6 +181,7 @@ class Default(WorkerEntrypoint):  # type: ignore[misc]
             ("correlation", lambda db: FleetCorrelator(db, clock, load_fleet_rules()).run(max_alerts=200)),
             ("retention", lambda db: RetentionService(db, clock).run(batch=90)),
             ("silent_agents", lambda db: SilentAgentSweep(db, clock).run()),
+            ("agent_updates", lambda db: _agent_updates(db, clock, env)),
             ("threat_feed", lambda db: ThreatFeed(db, clock, auth_key=_config(env).abusech_auth_key, fetch_json=_post_json).run()),
         ]
         for name, job in jobs:

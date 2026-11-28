@@ -98,6 +98,9 @@ def validate_params(action: Any, params: Any) -> dict[str, Any]:
         if set(params) != {"session_id", "max_seconds"} or not is_uuid(params["session_id"]):
             raise schema_error("shell_open needs session_id and max_seconds")
         return {"session_id": params["session_id"], "max_seconds": _int(params["max_seconds"], 60, 1800, "max_seconds")}
+    if action == "update_agent":
+        from services.agent_updates import validate_update_params
+        return validate_update_params(params)
     raise schema_error("unsupported action")
 
 
@@ -140,8 +143,9 @@ class CommandService:
         if not isinstance(body, dict) or set(body) - {"action", "params", "reason"} or "action" not in body:
             raise schema_error("body must contain action and may contain params and reason")
         action = body["action"]
-        if action == "shell_open":
-            # Only via the shell-session route, which enforces policy, step-up and recording.
+        if action in ("shell_open", "update_agent"):
+            # Only via their own routes: live shell enforces policy, step-up and recording;
+            # agent updates take their parameters from a registered release.
             raise schema_error("unsupported action")
         params = validate_params(action, body.get("params", {}))
         reason = bounded_str(body.get("reason"), "reason", 256, required=False) or None

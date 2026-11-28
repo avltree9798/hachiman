@@ -1,4 +1,4 @@
-import type { HuntDetail, HuntRow, HuntType, ShellSessionInfo, GroupPolicy, PolicySettings, RuleInfo, ActionName, ActionRecord, Group, AlertDetailData, AlertStatus, AlertSummary, AuditEntry, Device, DeviceDetailData, Incident, Me, Overview, Page, PolicyRow, ContentListsOverview } from "./types";
+import type { HuntDetail, HuntRow, HuntType, ShellSessionInfo, GroupPolicy, PolicySettings, RuleInfo, ActionName, ActionRecord, Group, AlertDetailData, AlertStatus, AlertSummary, AuditEntry, Device, DeviceDetailData, Incident, Me, Overview, Page, PolicyRow, ContentListsOverview, AgentRelease, AgentUpdatesOverview } from "./types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -122,6 +122,17 @@ export class ApiClient {
   }
   scanFleet(groupId?: string) {
     return this.request<{ sent: number; failed: number; skipped_recent: number; over_limit: boolean }>("POST", "/scans", groupId ? { group_id: id(groupId) } : {});
+  }
+  agentReleases() { return this.request<AgentUpdatesOverview>("GET", "/agent-releases"); }
+  registerAgentRelease(body: { version: string; url: string; sha256: string; size: number }) {
+    return this.request<AgentRelease>("POST", "/agent-releases", body);
+  }
+  deployAgentRelease(version: string, target: { group_id?: string; device_id?: string } = {}) {
+    if (!/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(version)) return Promise.reject(new ApiError(400, "invalid_version", "invalid version"));
+    return this.request<{ issued: number; up_to_date: number; over_limit: boolean }>("POST", `/agent-releases/${version}/deploy`, target);
+  }
+  setAgentUpdates(body: { auto_update: boolean; target_version: string | null }) {
+    return this.request<{ auto_update: boolean; target_version: string | null }>("PUT", "/agent-updates/config", body);
   }
   audit(cursor?: string) { return this.request<Page<AuditEntry>>("GET", `/audit${query({ cursor })}`); }
 }

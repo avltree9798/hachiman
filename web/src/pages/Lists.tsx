@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ChangeEvent } from "react";
 import { ApiError, api } from "../api/client";
 import type { ContentListsOverview } from "../api/types";
 import { Badge } from "../components/Badge";
+import { AgentUpdates } from "../components/AgentUpdates";
 import { Button } from "../components/Button";
 import { Card, CardBody, CardHeader } from "../components/Card";
 import { Page, PageHeader } from "../components/Layout";
@@ -68,7 +69,7 @@ export function Lists() {
   const t = data?.threat;
   return (
     <>
-      <PageHeader title="Lists" description="Lists your iPhones download from this console. Each version is signed; phones verify it before installing." />
+      <PageHeader title="Lists" description="What your devices download from this console: iPhone block lists and Mac agent updates. Devices verify everything before installing it." />
       <Page>
         <ErrorState error={error} />
         <Card>
@@ -108,6 +109,7 @@ export function Lists() {
             )}
           </CardBody>
         </Card>
+        <AgentUpdates />
         <Card>
           <CardHeader title="Ad list history" />
           {!data ? <p className="px-4 py-3 text-sm text-muted">Loading…</p> : data.lists.length === 0 ? <EmptyState title="No versions yet" /> : (

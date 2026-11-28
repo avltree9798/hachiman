@@ -54,7 +54,7 @@ let package = Package(
         .target(name: "HachimanPolicy", dependencies: ["HachimanDomain", "HachimanCrypto"], swiftSettings: strict),
         .target(name: "HachimanLowLevel"),
         .target(name: "HachimanActions", dependencies: ["HachimanDomain", "HachimanCrypto"], swiftSettings: strict),
-        .target(name: "HachimanResponse", dependencies: ["HachimanActions", "HachimanDomain", "HachimanIPC", "HachimanSync"], swiftSettings: strict),
+        .target(name: "HachimanResponse", dependencies: ["HachimanActions", "HachimanCrypto", "HachimanDomain", "HachimanIPC", "HachimanSync"], swiftSettings: strict),
         .target(name: "HachimanThreatIntel", dependencies: ["HachimanDomain", "HachimanCrypto"], swiftSettings: strict),
         .target(name: "HachimanNormalizer", dependencies: ["HachimanDomain"], swiftSettings: strict),
         .target(name: "HachimanCorrelation", dependencies: ["HachimanDomain"], swiftSettings: strict),

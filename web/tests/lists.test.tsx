@@ -36,6 +36,7 @@ describe("Lists page", () => {
       const body = init.body ? JSON.parse(String(init.body)) : undefined;
       calls.push({ method, url, body });
       const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status });
+      if (url.endsWith("/agent-releases")) return json({ releases: [], auto_update: false, target_version: null, fleet_versions: {} });
       if (method === "GET") return json({
         lists: published ? [{ id: LIST_ID, name: "adblock", version: 1, status: "published", size: 1, chunk_count: 1, rule_count: 3, created_by: "m", created_at: "2026-11-28T12:00:00Z", published_at: "2026-11-28T12:00:00Z" }] : [],
         threat: { host_count: 1234, configured: true, last_run_at: null, last_success_at: "2026-11-28T12:00:00Z", last_error: null },
@@ -59,7 +60,9 @@ describe("Lists page", () => {
   });
 
   it("refuses a list that would block every page", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ lists: [], threat: { host_count: 0, configured: false, last_run_at: null, last_success_at: null, last_error: null } }))));
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith("/agent-releases")
+      ? { releases: [], auto_update: false, target_version: null, fleet_versions: {} }
+      : { lists: [], threat: { host_count: 0, configured: false, last_run_at: null, last_success_at: null, last_error: null } }))));
     render(<Lists />);
     const bad = JSON.stringify([{ trigger: { "url-filter": ".*[::].*" }, action: { type: "block" } }]);
     fireEvent.change(screen.getByLabelText(/Safari content-blocker list/), { target: { files: [new File([bad], "bad.json")] } });

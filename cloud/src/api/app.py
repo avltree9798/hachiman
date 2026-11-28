@@ -23,6 +23,7 @@ from services.attest import AttestService
 from services.commands import CommandService
 from services.content_lists import ContentListService
 from services.push import ApnsSigner, PushService
+from services.agent_updates import AgentUpdateService
 from services.devices import DeviceService
 from services.group_policies import GroupPolicyService
 from services.groups import GroupService
@@ -676,3 +677,29 @@ async def scan_device(app: App, ctx: Ctx) -> Response:
 @route("POST", "/scans", "human", ADMIN)
 async def scan_fleet(app: App, ctx: Ctx) -> Response:
     return ok(ctx, await push(app, ctx).scan_fleet(ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id))
+
+
+# ------------------------------------------------------------------ Mac agent self-update
+
+VERSION = r"(?P<version>[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})"
+
+
+@route("GET", "/agent-releases", "human", ADMIN)
+async def agent_releases(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await AgentUpdateService(ctx.db, app.clock, None).overview())
+
+
+@route("POST", "/agent-releases", "human", ADMIN)
+async def register_agent_release(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await AgentUpdateService(ctx.db, app.clock, None).register(ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id), 201)
+
+
+@route("POST", "/agent-releases/" + VERSION + "/deploy", "human", ADMIN)
+async def deploy_agent_release(app: App, ctx: Ctx) -> Response:
+    svc = AgentUpdateService(ctx.db, app.clock, app.commands(ctx))
+    return ok(ctx, await svc.deploy(ctx.match["version"], ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id))
+
+
+@route("PUT", "/agent-updates/config", "human", ADMIN)
+async def configure_agent_updates(app: App, ctx: Ctx) -> Response:
+    return ok(ctx, await AgentUpdateService(ctx.db, app.clock, None).set_config(ctx.body(), actor_id=member_id(ctx), request_id=ctx.request_id))
