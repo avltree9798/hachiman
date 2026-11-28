@@ -105,6 +105,7 @@ export function Lists() {
               <div className="flex flex-wrap items-center gap-3">
                 <span>{t.host_count.toLocaleString()} domains</span>
                 {t.last_error ? <Badge tone="danger">Last fetch failed ({t.last_error})</Badge> : <Badge>Updated {relative(t.last_success_at)}</Badge>}
+                {t.last_error?.includes("unknown_auth_key") && <span className="text-xs text-muted">abuse.ch didn't accept the key. Check ABUSECH_AUTH_KEY is your Auth-Key from auth.abuse.ch.</span>}
               </div>
             )}
           </CardBody>

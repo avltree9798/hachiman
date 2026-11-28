@@ -130,6 +130,25 @@ async def test_feed_ingests_expires_and_serves_signed_pages(app, clock, db, monk
     assert ov["threat"]["host_count"] == 0
 
 
+async def test_feed_reports_abusech_answers(app, clock, db):
+    from services.content_lists import FeedError
+
+    async def denied(url, headers):
+        raise FeedError(403, "unknown_auth_key")
+    assert (await ThreatFeed(db, clock, auth_key="k", fetch_json=denied).run()) == {"error": "HTTP 403: unknown_auth_key"}
+    st, ov, _ = await call(app, "GET", "/api/v1/content-lists", token=human("boss"))
+    assert ov["threat"]["last_error"] == "HTTP 403: unknown_auth_key"
+
+    async def odd(url, headers):
+        return {"query_status": "illegal_limit"}
+    assert (await ThreatFeed(db, clock, auth_key="k", fetch_json=odd).run()) == {"error": "HTTP 200: illegal_limit"}
+
+    async def quiet(url, headers):
+        return {"query_status": "no_results"}
+    assert (await ThreatFeed(db, clock, auth_key="k", fetch_json=quiet).run())["hosts"] == 0
+    assert FeedError(500, "<script>").code == "HTTP 500"  # only plain status words are shown
+
+
 async def test_feed_failure_is_recorded_without_the_key(app, clock, db):
     async def boom(url, headers):
         raise RuntimeError("HTTP 401 for key k-secret")

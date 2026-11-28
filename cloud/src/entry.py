@@ -26,7 +26,7 @@ from correlation.fleet import FleetCorrelator, load_fleet_rules
 from db import Database, run_migrations
 from services.agent_updates import AgentUpdateService
 from services.commands import CommandService
-from services.content_lists import ThreatFeed
+from services.content_lists import FeedError, ThreatFeed
 from services.overview import OverviewService
 from services.retention import RetentionService
 from services.tamper import SilentAgentSweep
@@ -40,12 +40,18 @@ async def _apns_send(url: str, headers: dict[str, str], body: bytes) -> tuple[in
     return int(getattr(resp, "status", 0)), await resp.text()
 
 
-async def _post_json(url: str, headers: dict[str, str]) -> Any:
-    resp = await fetch(url, method="POST", headers=headers)
-    status = getattr(resp, "status", 200)
+async def _get_json(url: str, headers: dict[str, str]) -> Any:
+    """URLhaus' v1 API takes GET with the Auth-Key header (POST answers 405)."""
+    resp = await fetch(url, method="GET", headers=headers)
+    status = int(getattr(resp, "status", 0))
+    text = await resp.text()
     if status != 200:
-        raise RuntimeError(f"HTTP {status}")
-    return json.loads(await resp.text())
+        try:
+            q = json.loads(text).get("query_status")
+        except (ValueError, AttributeError):
+            q = None
+        raise FeedError(status, q)
+    return json.loads(text)
 
 
 async def _fetch_json(url: str) -> Any:
@@ -182,7 +188,7 @@ class Default(WorkerEntrypoint):  # type: ignore[misc]
             ("retention", lambda db: RetentionService(db, clock).run(batch=90)),
             ("silent_agents", lambda db: SilentAgentSweep(db, clock).run()),
             ("agent_updates", lambda db: _agent_updates(db, clock, env)),
-            ("threat_feed", lambda db: ThreatFeed(db, clock, auth_key=_config(env).abusech_auth_key, fetch_json=_post_json).run()),
+            ("threat_feed", lambda db: ThreatFeed(db, clock, auth_key=_config(env).abusech_auth_key, fetch_json=_get_json).run()),
         ]
         for name, job in jobs:
             try:

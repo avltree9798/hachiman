@@ -90,8 +90,10 @@ def blockable(host: str, popular: frozenset[str] = POPULAR) -> bool:
 
 
 def parse_urlhaus_recent(obj: Any) -> list[str]:
+    if isinstance(obj, dict) and obj.get("query_status") == "no_results":
+        return []  # nothing new since the last call: not an error
     if not isinstance(obj, dict) or obj.get("query_status") != "ok" or not isinstance(obj.get("urls"), list):
-        raise ValueError("unexpected URLhaus response")
+        raise FeedError(200, obj.get("query_status") if isinstance(obj, dict) else None)
     out: list[str] = []
     for u in obj["urls"][:1000]:
         if not isinstance(u, dict) or u.get("url_status") != "online" or not isinstance(u.get("url"), str):
@@ -112,6 +114,15 @@ def parse_urlhaus_recent(obj: Any) -> list[str]:
 FetchJson = Callable[[str, dict[str, str]], Awaitable[Any]]
 
 
+class FeedError(Exception):
+    """A non-success answer from the feed, safe to show (status and abuse.ch's query_status only, never the key)."""
+
+    def __init__(self, status: int, query_status: Any = None) -> None:
+        q = query_status if isinstance(query_status, str) and re.fullmatch(r"[a-z_]{1,40}", query_status) else None
+        self.code = f"HTTP {status}" + (f": {q}" if q else "")
+        super().__init__(self.code)
+
+
 class ThreatFeed:
     def __init__(self, db: Database, clock: Clock, *, auth_key: str | None, fetch_json: FetchJson | None) -> None:
         self.db, self.clock, self.auth_key, self.fetch_json = db, clock, auth_key, fetch_json
@@ -126,7 +137,10 @@ class ThreatFeed:
         try:
             obj = await self.fetch_json(URLHAUS_RECENT.format(n=FEED_LIMIT), {"Auth-Key": self.auth_key})
             hosts = parse_urlhaus_recent(obj)
-        except Exception as exc:  # logged by type only; the key is never included
+        except FeedError as exc:
+            await self._state(last_run_at=now, last_error=exc.code[:64])
+            return {"error": exc.code}
+        except Exception as exc:  # anything else: the type only; the key is never included
             await self._state(last_run_at=now, last_error=type(exc).__name__[:64])
             return {"error": type(exc).__name__}
         cutoff = fmt(self.clock.now_dt() - HOST_RETENTION)
