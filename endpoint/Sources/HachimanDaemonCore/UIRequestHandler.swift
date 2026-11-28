@@ -80,6 +80,15 @@ public actor UIRequestHandler {
         case .fleetUnenrol:
             guard let fleet else { throw HandlerError.invalid("fleet link unavailable") }
             return await Self.fleetResult { try await fleet.unenrol() }
+        case .fleetRepin:
+            guard let fleet else { throw HandlerError.invalid("fleet link unavailable") }
+            var out: FleetLink.Repin?
+            let r = await Self.fleetResult { out = try await fleet.repin() }
+            guard let out else { return r }
+            var o: [String: JSONValue] = ["ok": true, "changed": .bool(out.changed), "key_id": .string(out.keyID),
+                                          "new_fingerprint": .string(out.newFingerprint)]
+            if let f = out.oldFingerprint { o["old_fingerprint"] = .string(f) }
+            return .object(o)
         }
     }
 

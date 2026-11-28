@@ -16,6 +16,7 @@ let usage = """
            hachimanctl fleet configure --base-url https://console.example.com
            hachimanctl fleet enrol --token-file PATH   (use - to read the token from stdin)
            hachimanctl fleet unenrol
+           sudo hachimanctl fleet repin    (trust the console's new signing key after it was replaced)
            hachimanctl shell status
            sudo hachimanctl shell allow    (let console admins open a recorded live shell on this Mac)
            sudo hachimanctl shell deny
@@ -107,29 +108,71 @@ func shellCommand(_ args: [String]) -> Never {
     }
 }
 
+/// Re-pins the console's command-signing key on this Mac: the daemon's copy and the
+/// root components' copies (responder, network filter). Root-only and local, so the
+/// console can never make a Mac trust a different key by itself.
+func repinCommand(_ args: [String]) -> Never {
+    guard geteuid() == 0 else { fail("hachimanctl: run with sudo to re-pin the console's signing key", 77) }
+    guard args.count == 2 || (args.count == 3 && args[2] == "--yes") else { fail(usage) }
+    if args.count == 2 {
+        print("""
+            This Mac only runs console commands signed by the key it stored when it first connected.
+            Re-pin only if you deliberately replaced the console's signing key (ACTION_SIGNING_KEY).
+            The new key is fetched from the console over this Mac's authenticated connection.
+            Type yes to continue:
+            """, terminator: " ")
+        guard readLine()?.trimmingCharacters(in: .whitespaces) == "yes" else { fail("hachimanctl: cancelled; nothing changed", 1) }
+    }
+    guard let team = XPCClientConfiguration.bundleTeamID(), let xpc = XPCClientConfiguration.forMainBundle(service: XPCServices.ui) else {
+        fail("hachimanctl: this build has no pinned daemon identity (HachimanTeamID); refusing to connect", 78)
+    }
+    let (code, reply) = exchange(xpc, payload: Data(#"{"v":1,"method":"fleet_repin"}"#.utf8), echo: false)
+    guard code == 0, let o = (try? JSONSerialization.jsonObject(with: reply ?? Data())) as? [String: Any], o["ok"] as? Bool == true,
+        let newFP = o["new_fingerprint"] as? String, let keyID = o["key_id"] as? String
+    else {
+        let why = ((try? JSONSerialization.jsonObject(with: reply ?? Data())) as? [String: Any])?["error"] as? String ?? "daemon unavailable"
+        fail("hachimanctl: couldn't fetch the console's key (\(why)); nothing changed", 1)
+    }
+    // The root components re-pin from the daemon on their next command.
+    let rootCopies = [
+        ("responder", "/Library/Application Support/Hachiman/Responder/trust.json"),
+        ("network filter", "/private/var/root/Library/Group Containers/\(team).\(HachimanIdentity.prefix)/NetworkFilter/trust.json"),
+    ]
+    var reset: [String] = []
+    for (name, path) in rootCopies where unlink(path) == 0 { reset.append(name) }
+    let old = o["old_fingerprint"] as? String ?? "none"
+    print("console key \(keyID): \(newFP)")
+    print(o["changed"] as? Bool == true ? "previously trusted:   \(old)  -> replaced" : "unchanged: this Mac already trusted this key")
+    print(reset.isEmpty ? "root components: nothing stored yet" : "root components reset: \(reset.joined(separator: ", ")) (they re-pin on their next command)")
+    exit(0)
+}
+
 let cliArgs = Array(CommandLine.arguments.dropFirst())
 if cliArgs.first == "shell" { shellCommand(cliArgs) }
+if cliArgs.first == "fleet", cliArgs.dropFirst().first == "repin" { repinCommand(cliArgs) }
 guard let payload = request(for: cliArgs) else { fail(usage) }
 
 // Privileged lookup + pinned daemon signature; refuses to connect without a build-time Team ID.
 guard let xpc = XPCClientConfiguration.forMainBundle(service: XPCServices.ui) else {
     fail("hachimanctl: this build has no pinned daemon identity (HachimanTeamID); refusing to connect", 78)
 }
-exit(exchange(xpc, payload: Data(payload.utf8)))
+exit(exchange(xpc, payload: Data(payload.utf8)).code)
 
 /// Thread-safe holder for the single XPC outcome.
 final class Outcome: @unchecked Sendable {
     private let lock = NSLock()
     private var code: Int32?
+    private var data: Data?
     /// First writer wins: a late error after a reply (or vice versa) is ignored.
-    func set(_ c: Int32) -> Bool { lock.withLock { if code == nil { code = c; return true }; return false } }
+    func set(_ c: Int32, reply: Data? = nil) -> Bool { lock.withLock { if code == nil { code = c; data = reply; return true }; return false } }
     var value: Int32? { lock.withLock { code } }
+    var reply: Data? { lock.withLock { data } }
 }
 
 /// One request/reply over the pinned UI service. Nonisolated on purpose: XPC
 /// calls these closures on its own queue, so they must not inherit the main
 /// actor's isolation from top-level code (Swift 6 traps if they do).
-nonisolated func exchange(_ xpc: XPCClientConfiguration, payload: Data) -> Int32 {
+nonisolated func exchange(_ xpc: XPCClientConfiguration, payload: Data, echo: Bool = true) -> (code: Int32, reply: Data?) {
     let conn = xpc.makeConnection()
     conn.resume()
     defer { conn.invalidate() }
@@ -144,7 +187,7 @@ nonisolated func exchange(_ xpc: XPCClientConfiguration, payload: Data) -> Int32
     }
     let replyHandler: @Sendable (Data) -> Void = { reply in
         let text = String(decoding: reply, as: UTF8.self)
-        if outcome.set(text.contains(#""ok":false"#) || text.hasPrefix(#"{"error""#) ? 1 : 0) {
+        if outcome.set(text.contains(#""ok":false"#) || text.hasPrefix(#"{"error""#) ? 1 : 0, reply: reply), echo {
             FileHandle.standardOutput.write(reply)
             FileHandle.standardOutput.write(Data("\n".utf8))
         }
@@ -152,11 +195,11 @@ nonisolated func exchange(_ xpc: XPCClientConfiguration, payload: Data) -> Int32
     }
     guard let proxy = conn.remoteObjectProxyWithErrorHandler(errorHandler) as? HachimanDaemonXPC else {
         FileHandle.standardError.write(Data("hachimanctl: cannot create daemon proxy; protection status unknown\n".utf8))
-        return 69
+        return (69, nil)
     }
     proxy.request(payload, reply: replyHandler)
     if done.wait(timeout: .now() + 30) == .timedOut, outcome.set(69) {
         FileHandle.standardError.write(Data("hachimanctl: daemon did not respond; protection status unknown\n".utf8))
     }
-    return outcome.value ?? 69
+    return (outcome.value ?? 69, outcome.reply)
 }

@@ -62,6 +62,28 @@ struct CommandProcessingTests {
         #expect(try await link.actionPin()?.keyID == "act-1")
     }
 
+    /// The console's signing key was replaced: commands fail until a local admin re-pins.
+    @Test func repinReplacesTheKeyOnlyWhenAskedLocally() async throws {
+        let f = try fixture()
+        let t = ScriptedTransport()
+        let store = try LocalStore.inMemory()
+        let link = try await enrolledLink(t, store: store)
+        let other = Data(repeating: 7, count: 32).base64EncodedString()
+        let replaced = JSONValue.object(["key_id": f["key_id"]!, "public_key": .string(other), "deployment_id": f["deployment_id"]!]).canonicalString()
+        t.responses = [(200, replaced)]
+        _ = try await link.ensureActionPin()
+        let wrong = try #require(try await link.actionPin())
+        // Asking again never swaps the key behind the admin's back.
+        #expect(try await link.ensureActionPin() == wrong)
+        t.responses = [(200, keyResponse(f))]
+        let r = try await link.repin()
+        #expect(r.changed && r.oldFingerprint == FleetLink.fingerprint(wrong.publicKey))
+        #expect(try await link.actionPin()?.publicKey == Data(base64Encoded: f["public_key"]!.stringValue!))
+        #expect(r.newFingerprint.split(separator: " ").count == 8)
+        t.responses = [(200, keyResponse(f))]
+        #expect(try await link.repin().changed == false)
+    }
+
     @Test func replayedCommandIsRejectedAndNeverRunsTwice() async throws {
         let f = try fixture()
         let t = ScriptedTransport()

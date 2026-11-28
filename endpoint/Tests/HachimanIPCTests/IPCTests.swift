@@ -169,6 +169,9 @@ struct FleetUIRequestTests {
         #expect(cfg == .fleetConfigure(baseURL: "https://hachiman.example.com") && !cfg.isReadOnly)
         let enrol = try UIRequest.decode(Data(#"{"v":1,"method":"fleet_enrol","token":"\#(token)"}"#.utf8))
         #expect(!enrol.isReadOnly && UIRequest.fleetStatus.isReadOnly && !UIRequest.fleetUnenrol.isReadOnly)
+        // Re-pinning changes trust: admin-only, and takes no parameters (no key can be supplied locally or remotely).
+        #expect(try UIRequest.decode(Data(#"{"v":1,"method":"fleet_repin"}"#.utf8)) == .fleetRepin && !UIRequest.fleetRepin.isReadOnly)
+        #expect(throws: (any Error).self) { try UIRequest.decode(Data(#"{"v":1,"method":"fleet_repin","public_key":"x"}"#.utf8)) }
         // The token is never echoed in descriptions or logs.
         #expect(!String(describing: enrol).contains(token))
     }

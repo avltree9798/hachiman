@@ -1,5 +1,6 @@
 import Foundation
 import HachimanActions
+import HachimanCrypto
 import HachimanDomain
 import HachimanIPC
 import HachimanStore
@@ -134,6 +135,37 @@ public actor FleetLink {
 
     public func ensureActionPin() async throws -> PinnedActionKey {
         if let p = try actionPin() { return p }
+        let pin = try await fetchActionKey()
+        try store.setSetting(Self.pinKey, String(decoding: try JSONEncoder().encode(pin), as: UTF8.self))
+        return pin
+    }
+
+    /// Short, comparable form of a signing key: the first 16 bytes of its SHA-256, in groups.
+    public static func fingerprint(_ key: Data) -> String {
+        let hex = Digests.sha256Hex(key).prefix(32)
+        return stride(from: 0, to: hex.count, by: 4).map { i in
+            String(hex[hex.index(hex.startIndex, offsetBy: i)..<hex.index(hex.startIndex, offsetBy: i + 4)])
+        }.joined(separator: " ")
+    }
+
+    public struct Repin: Sendable, Equatable {
+        public let keyID: String
+        public let oldFingerprint: String?
+        public let newFingerprint: String
+        public var changed: Bool { oldFingerprint != newFingerprint }
+    }
+
+    /// Local administrator action (sudo hachimanctl fleet repin): replaces the pinned
+    /// key with the console's current one, fetched over the authenticated channel, after
+    /// the console's signing key was deliberately replaced. Never done automatically.
+    public func repin() async throws -> Repin {
+        let old = try actionPin()
+        let fresh = try await fetchActionKey()
+        try store.setSetting(Self.pinKey, String(decoding: try JSONEncoder().encode(fresh), as: UTF8.self))
+        return Repin(keyID: fresh.keyID, oldFingerprint: old.map { Self.fingerprint($0.publicKey) }, newFingerprint: Self.fingerprint(fresh.publicKey))
+    }
+
+    func fetchActionKey() async throws -> PinnedActionKey {
         let resp = try await authorisedGet("/api/v1/device/action-key")
         guard let o = (try? StrictJSON.parse(resp.body, maxBytes: 4096))?.objectValue, Set(o.keys) == ["key_id", "public_key", "deployment_id"],
             let kid = o["key_id"]?.stringValue, (1...64).contains(kid.utf8.count),
@@ -141,9 +173,7 @@ public actor FleetLink {
             let pk = o["public_key"]?.stringValue.flatMap({ Data(base64Encoded: $0) }), pk.count == 32,
             let dep = o["deployment_id"]?.stringValue, (1...128).contains(dep.utf8.count)
         else { throw FleetError.malformedResponse }
-        let pin = PinnedActionKey(keyID: kid, publicKey: pk, deploymentID: dep)
-        try store.setSetting(Self.pinKey, String(decoding: try JSONEncoder().encode(pin), as: UTF8.self))
-        return pin
+        return PinnedActionKey(keyID: kid, publicKey: pk, deploymentID: dep)
     }
 
     /// This device's effective policy, signed (verified by the caller).

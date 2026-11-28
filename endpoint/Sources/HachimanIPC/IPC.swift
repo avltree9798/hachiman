@@ -337,6 +337,7 @@ public enum UIRequest: Sendable, Equatable {
     case fleetConfigure(baseURL: String)
     case fleetEnrol(token: FleetToken)
     case fleetUnenrol
+    case fleetRepin
 
     public enum ExportFormat: String, Sendable { case json, csv }
 
@@ -345,7 +346,7 @@ public enum UIRequest: Sendable, Equatable {
     public var isReadOnly: Bool {
         switch self {
         case .status, .listAlerts, .alertDetail, .listRules, .huntEvents, .exportAlerts, .fleetStatus: true
-        case .setAlertStatus, .setRuleEnabled, .deleteLocalData, .fleetConfigure, .fleetEnrol, .fleetUnenrol: false
+        case .setAlertStatus, .setRuleEnabled, .deleteLocalData, .fleetConfigure, .fleetEnrol, .fleetUnenrol, .fleetRepin: false
         }
     }
 
@@ -441,6 +442,9 @@ public enum UIRequest: Sendable, Equatable {
         case "fleet_unenrol":
             try keys([])
             return .fleetUnenrol
+        case "fleet_repin":
+            try keys([])
+            return .fleetRepin
         default:
             // There is no arbitrary command, path, hash or shell method (REQ-EPT-031/034).
             throw IPCError("unknown method")
