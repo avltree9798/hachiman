@@ -254,10 +254,14 @@ struct ProcessInventoryTests {
         let inv = ProcessInventory.collect()
         let cols = inv["columns"]!.arrayValue!.compactMap(\.stringValue)
         #expect(cols == ["pid", "ppid", "uid", "start_time", "path", "team_id", "signing_id", "platform"])
+        let strings = inv["strings"]!.arrayValue!.compactMap(\.stringValue)  // paths / teams / signing IDs, by index
         let rows = inv["processes"]!.arrayValue!
         #expect(rows.count >= 10 && rows.count <= ProcessInventory.maxProcesses)
         let sleeper = try #require(rows.first { $0.arrayValue?.first?.intValue == Int64(p.processIdentifier) }?.arrayValue)
-        #expect(sleeper[4].stringValue == "/bin/sleep")
+        #expect(sleeper[4].intValue.map { strings[Int($0)] } == "/bin/sleep")
+        // Newest first, so a truncated list loses the oldest processes, never the newest.
+        let starts = rows.compactMap { $0.arrayValue?[3].intValue }
+        #expect(starts == starts.sorted(by: >))
         #expect(sleeper[3].intValue == ProcessResponder.startTimeMicros(pid: p.processIdentifier))  // exactly what kill_process needs
         #expect(sleeper[7] == .bool(true))  // an Apple platform binary
         #expect(inv.canonicalData().count < 250 * 1024)

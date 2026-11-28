@@ -40,11 +40,21 @@ function describe(a: ActionRecord): string {
   return "";
 }
 
+type RawProc = [number, number, number, number, number, number, number, boolean];
 type ProcRow = [number, number, number, number, string | null, string | null, string | null, boolean];
+
+/** The Mac sends paths/teams/signing IDs once in `strings` and rows refer to them by index (-1 = none). */
+function decodeProcesses(output: Record<string, unknown>): ProcRow[] {
+  const strings = Array.isArray(output.strings) ? (output.strings as unknown[]).map(String) : [];
+  const at = (i: unknown) => (typeof i === "number" && i >= 0 && i < strings.length ? strings[i]! : null);
+  return (Array.isArray(output.processes) ? (output.processes as RawProc[]) : [])
+    .filter((r) => Array.isArray(r) && r.length === 8)
+    .map((r) => [Number(r[0]), Number(r[1]), Number(r[2]), Number(r[3]), at(r[4]), at(r[5]), at(r[6]), r[7] === true]);
+}
 
 function ProcessTable({ output, isAdmin, onKill }: { output: Record<string, unknown>; isAdmin: boolean; onKill: (pid: number, start: number) => void }) {
   const [filter, setFilter] = useState("");
-  const rows = (Array.isArray(output.processes) ? output.processes : []) as ProcRow[];
+  const rows = decodeProcesses(output);
   const q = filter.trim().toLowerCase();
   const shown = rows.filter((r) => !q || String(r[0]) === q || `${r[4] ?? ""} ${r[6] ?? ""} ${r[5] ?? ""}`.toLowerCase().includes(q)).slice(0, 500);
   return (
@@ -67,7 +77,7 @@ function ProcessTable({ output, isAdmin, onKill }: { output: Record<string, unkn
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-muted">{rows.length} processes{output.truncated ? " (list truncated)" : ""}{shown.length < rows.length && !q ? "; showing the first 500" : ""}.</p>
+      <p className="text-xs text-muted">{rows.length} processes, newest first{output.truncated ? ` (truncated: the oldest ${Number(output.total ?? 0) - rows.length} aren't shown)` : ""}{shown.length < rows.length && !q ? "; showing the first 500" : ""}.</p>
     </div>
   );
 }

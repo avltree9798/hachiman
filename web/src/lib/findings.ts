@@ -9,6 +9,11 @@ export const FINDINGS: Record<string, { title: string; remediation: string }> = 
   "device.integrity_anomaly": { title: "Possible jailbreak artefact", remediation: "If the device wasn't jailbroken intentionally, restore it with the latest iOS." },
   "device.debugger_attached": { title: "Debugger attached to Hachiman", remediation: "Close development or instrumentation tools and restart Hachiman." },
   "web.safari_protection_off": { title: "Safari web protection is off", remediation: "Settings › Apps › Safari › Extensions › Hachiman Web Protection › On." },
+  "device.hiding_detected": { title: "Jailbreak hiding tool detected", remediation: "Treat as compromised: remove from work use and restore iOS from a computer." },
+  "device.tweak_injection": { title: "Code is being injected into apps", remediation: "Restore iOS from a computer to remove the jailbreak, then reinstall Hachiman." },
+  "device.system_hooks": { title: "System functions have been hooked", remediation: "Restore iOS from a computer to remove the modification." },
+  "device.sandbox_broken": { title: "App sandbox is broken", remediation: "Treat as compromised and restore iOS from a computer." },
+  "device.code_signature_invalid": { title: "App code signature isn't valid", remediation: "Reinstall Hachiman; restore iOS if it persists." },
 };
 
 export const COVERAGE_LABELS: Record<string, string> = {

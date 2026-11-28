@@ -35,6 +35,10 @@ public enum DeviceIntegrity {
     public static let artefactPaths = [
         "/var/jb", "/Applications/Cydia.app", "/Applications/Sileo.app", "/Applications/Zebra.app", "/private/var/lib/apt",
         "/usr/libexec/cydia", "/etc/apt", "/private/preboot/jb", "/usr/sbin/sshd", "/usr/bin/ssh",
+        // Rootless jailbreaks (Dopamine, palera1n): everything lives under /var/jb -> /private/preboot/<hash>/jb-*.
+        "/var/jb/usr/lib/TweakInject", "/var/jb/Library/MobileSubstrate", "/var/jb/usr/bin/bash", "/var/jb/.installed_dopamine",
+        "/var/jb/.procursus_strapped", "/var/jb/Applications/Sileo.app", "/var/jb/usr/lib/libellekit.dylib",
+        "/Library/MobileSubstrate/MobileSubstrate.dylib", "/usr/lib/TweakInject", "/.bootstrapped", "/.installed_palera1n",
     ]
 
     public static func assess(_ s: Signals) -> [Finding] {

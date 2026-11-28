@@ -96,10 +96,11 @@ describe("Process list", () => {
     const procs = {
       captured_at: "2026-11-28T12:00:00.000000Z", truncated: false,
       columns: ["pid", "ppid", "uid", "start_time", "path", "team_id", "signing_id", "platform"],
+      strings: ["/sbin/launchd", "com.apple.xpc.launchd", "/Users/a/Downloads/evil", "/Applications/Slack.app/Contents/MacOS/Slack", "BQR82RBBHL", "com.tinyspeck.slackmacgap"],
       processes: [
-        [1, 0, 0, 1000, "/sbin/launchd", null, "com.apple.xpc.launchd", true],
-        [4242, 1, 501, 1764331200123456, "/Users/a/Downloads/evil", null, null, false],
-        [777, 1, 501, 1764331200000001, "/Applications/Slack.app/Contents/MacOS/Slack", "BQR82RBBHL", "com.tinyspeck.slackmacgap", false],
+        [4242, 1, 501, 1764331200123456, 2, -1, -1, false],
+        [777, 1, 501, 1764331200000001, 3, 4, 5, false],
+        [1, 0, 0, 1000, 0, -1, 1, true],
       ],
     };
     const calls = server({

@@ -32,6 +32,11 @@ const REASONS: Record<string, string> = {
   "device.integrity_anomaly": "Possible jailbreak artefact",
   "device.debugger_attached": "Debugger attached",
   "web.safari_protection_off": "Safari web protection off",
+  "device.hiding_detected": "Jailbreak hiding tool detected",
+  "device.tweak_injection": "Code injection into apps",
+  "device.system_hooks": "System functions hooked",
+  "device.sandbox_broken": "App sandbox broken",
+  "device.code_signature_invalid": "App code signature invalid",
   app_integrity_failed: "App integrity check failed: this report may not come from the genuine app",
   app_integrity_unverified: "App integrity not yet verified (update and open the Hachiman app)",
 };

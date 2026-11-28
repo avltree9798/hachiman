@@ -71,6 +71,10 @@ final class ProtectionModel: NSObject, CLLocationManagerDelegate {
         scanning = true
         defer { scanning = false }
         var findings = DeviceIntegrity.assess(Probes.deviceIntegrity())
+        // Anti-hiding: compare hookable views with direct system calls and the raw dyld table.
+        findings += AntiTamper.assess(TamperProbe.collect(
+            paths: DeviceIntegrity.artefactPaths,
+            sandboxProbePath: "/private/var/mobile/hachiman-probe-\(UUID().uuidString)"))
         let wifi: NetworkRisk.WiFi = wifiAllowed ? await Probes.wifiSecurity() : .unknown
         findings += NetworkRisk.assess(.init(tls: await Probes.tlsChecks(), proxyConfigured: Probes.proxyConfigured(), wifi: wifi))
         if safariProtectionOn == false {

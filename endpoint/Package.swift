@@ -52,6 +52,7 @@ let package = Package(
         .target(name: "HachimanRules", dependencies: ["HachimanDomain"], swiftSettings: strict),
         .target(name: "HachimanCrypto", dependencies: ["HachimanDomain"], swiftSettings: strict),
         .target(name: "HachimanPolicy", dependencies: ["HachimanDomain", "HachimanCrypto"], swiftSettings: strict),
+        .target(name: "HachimanLowLevel"),
         .target(name: "HachimanActions", dependencies: ["HachimanDomain", "HachimanCrypto"], swiftSettings: strict),
         .target(name: "HachimanResponse", dependencies: ["HachimanActions", "HachimanDomain", "HachimanIPC", "HachimanSync"], swiftSettings: strict),
         .target(name: "HachimanThreatIntel", dependencies: ["HachimanDomain", "HachimanCrypto"], swiftSettings: strict),
@@ -64,7 +65,7 @@ let package = Package(
         ),
         .target(name: "HachimanSync", dependencies: ["HachimanDomain"], swiftSettings: strict),
         .target(name: "HachimanPosture", dependencies: ["HachimanDomain"], swiftSettings: strict),
-        .target(name: "HachimanMobileThreat", dependencies: ["HachimanDomain", "HachimanThreatIntel", "HachimanPosture", "HachimanSync"], swiftSettings: strict),
+        .target(name: "HachimanMobileThreat", dependencies: ["HachimanDomain", "HachimanThreatIntel", "HachimanPosture", "HachimanSync", "HachimanLowLevel"], swiftSettings: strict),
         .target(name: "HachimanNetwork", dependencies: ["HachimanDomain"], swiftSettings: strict),
         .target(name: "HachimanIPC", dependencies: ["HachimanDomain"], swiftSettings: strict),
         .target(
