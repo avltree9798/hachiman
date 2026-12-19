@@ -97,3 +97,38 @@ struct FileReputationTests {
         #expect(ids == ["FILE-001", "EXEC-003", "EXEC-011"], "got \(ids)")
     }
 }
+
+@Suite("Polling alongside the ES sensor")
+struct PollerSensorCoverageTests {
+    static let snapshot: JSONValue = ["processes": .array([
+        ["pid": 701, "ppid": 1, "ppid_start_time": 1, "uid": 501, "start_time": .int(now - 5_000_000), "executable_path": "/usr/bin/osascript",
+         "is_platform_binary": true, "signing_flags": 1, "signing_id": "com.apple.osascript",
+         "args": .array(["osascript", "-e", "display dialog \"Enter your password\" default answer \"\" with hidden answer"])],
+        ["pid": 990, "ppid": 1, "ppid_start_time": 1, "uid": 501, "start_time": .int(now - 10), "executable_path": "/Users/a/Downloads/x",
+         "is_platform_binary": false, "signing_flags": 0, "args": .array(["x"])],
+    ])]
+
+    func run(covered: Bool) async throws -> (Set<String>, ProcessPoller) {
+        let store = try LocalStore.inMemory()
+        let bundle = try RuleBundle.decode(Data(contentsOf: repo.appending(path: "rules/dist/endpoint-rules.json")))
+        let p = DetectionPipeline(store: store, rules: bundle.rules, deviceID: "dev-1", iocs: .empty, capabilities: SensorCapabilities.macOSBaseline,
+                                  agents: AgentIdentities([]), selfProcesses: [], platform: .macos)
+        let poller = ProcessPoller(pipeline: p, fetch: { Self.snapshot }, sensorCoversProcesses: { covered })
+        await poller.poll(nowMicros: now)
+        return (Set(try store.listAlerts(status: nil, limit: 10, cursor: nil).0.map(\.ruleID)), poller)
+    }
+
+    @Test func withoutTheSensorEveryProcessRuleRuns() async throws {
+        let (ids, poller) = try await run(covered: false)
+        #expect(ids.contains("CRED-003") && ids.contains("EXEC-011"), "got \(ids)")
+        let (full, args) = (await poller.fullPolls, await poller.argumentOnlyPolls)
+        #expect(full == 1 && args == 0)
+    }
+
+    @Test func whileTheSensorIsProtectedOnlyCommandLineRulesRun() async throws {
+        let (ids, poller) = try await run(covered: true)
+        #expect(ids == ["CRED-003"], "got \(ids)")  // EXEC-011 is left to the sensor's own exec event
+        let (full, args) = (await poller.fullPolls, await poller.argumentOnlyPolls)
+        #expect(args == 1 && full == 0)
+    }
+}

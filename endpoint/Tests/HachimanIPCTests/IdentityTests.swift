@@ -75,10 +75,13 @@ struct SystemExtensionPackagingTests {
             .hasPrefix("W6RB25ZNB7.\(HachimanIdentity.prefix)"))  // NE service names must sit under the app group
     }
 
-    @Test func sensorExposesNoService() throws {
-        // Least privilege: the ES sensor only observes. Response runs in hachiman-responder.
+    @Test func sensorIsAnEndpointSecurityExtensionThatServesNothing() throws {
+        // sysextd only classes a system extension as Endpoint Security if it declares this key
+        // ("does not belong to any extension categories" otherwise), with package type SYSX.
         let block = target("HachimanSensorExtension", in: try text("project-macos.yml"))
-        #expect(!block.contains("NSEndpointSecurityMachServiceName"))
+        #expect(block.contains("NSEndpointSecurityMachServiceName: $(TeamIdentifierPrefix)\(HachimanIdentity.prefix).sensor.xpc"))
+        #expect(block.contains("CFBundlePackageType: SYSX"))
+        // Least privilege: the sensor only observes and never listens. Response runs in hachiman-responder.
         #expect(!(try text("Apps/HachimanSensorExtension/main.swift")).contains("NSXPCListener"))
     }
 }

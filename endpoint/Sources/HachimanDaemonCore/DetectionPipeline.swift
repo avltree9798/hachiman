@@ -111,7 +111,9 @@ public actor DetectionPipeline {
     var lastLocalDigest: String?
     func lastEventIDForTesting() -> String? { lastLocalDigest }
 
-    public func ingestLocal(_ events: [JSONValue], source: String, nowMicros: Int64) throws {
+    /// `onlyRulesNeeding`: evaluate only rules that declare this capability (e.g. `process.args` while the
+    /// ES sensor already covers every other process rule, so polled starts aren't counted twice).
+    public func ingestLocal(_ events: [JSONValue], source: String, nowMicros: Int64, onlyRulesNeeding: String? = nil) throws {
         for raw in events {
             guard raw.objectValue?["kind"]?.stringValue != nil else {
                 try store.incrementCounter("events_decode_rejected", nowMicros: nowMicros)
@@ -121,7 +123,7 @@ public actor DetectionPipeline {
             lastLocalDigest = digest
             let id = "\(source)-\(digest)"
             guard try !store.eventExists(id) else { continue }
-            try process(raw, eventID: id, boot: "local", source: source, nowMicros: nowMicros)
+            try process(raw, eventID: id, boot: "local", source: source, nowMicros: nowMicros, onlyRulesNeeding: onlyRulesNeeding)
         }
     }
 
@@ -130,7 +132,7 @@ public actor DetectionPipeline {
                     source: source, nowMicros: nowMicros)
     }
 
-    func process(_ raw: JSONValue, eventID: String, boot: String, source: String, nowMicros: Int64) throws {
+    func process(_ raw: JSONValue, eventID: String, boot: String, source: String, nowMicros: Int64, onlyRulesNeeding: String? = nil) throws {
         guard var e = raw.objectValue, let kind = e["kind"]?.stringValue else {
             try store.incrementCounter("events_decode_rejected", nowMicros: nowMicros)
             return
@@ -196,7 +198,7 @@ public actor DetectionPipeline {
         e.removeValue(forKey: "actor")
 
         let event = JSONValue.object(e)
-        let matched = try evaluate(event, ancestry: ancestry, eventID: eventID, occurred: occurred, nowMicros: nowMicros)
+        let matched = try evaluate(event, ancestry: ancestry, eventID: eventID, occurred: occurred, nowMicros: nowMicros, onlyRulesNeeding: onlyRulesNeeding)
         // Polled process starts are many and mostly routine: keep only the ones a rule matched.
         if source == "poll" || source == "scan", !matched { return }
         try store.insertEvent(id: eventID, occurredAt: occurred, observedAt: nowMicros, kind: kind, processInstanceID: procKey?.instanceID,
@@ -204,9 +206,11 @@ public actor DetectionPipeline {
     }
 
     /// Evaluates all engines and records matches. Returns true if any rule matched.
-    func evaluate(_ event: JSONValue, ancestry: HachimanRules.Ancestry?, eventID: String, occurred: Int64, nowMicros: Int64) throws -> Bool {
+    func evaluate(_ event: JSONValue, ancestry: HachimanRules.Ancestry?, eventID: String, occurred: Int64, nowMicros: Int64,
+                  onlyRulesNeeding: String? = nil) throws -> Bool {
         var matched = false
         for engine in engines where !disabledRules.contains(engine.rule.id) {
+            if let cap = onlyRulesNeeding, !engine.rule.requiredCapabilities.contains(cap) { continue }
             let out = engine.process(event: event, ancestry: ancestry)
             guard out.result == .match else { continue }
             matched = true

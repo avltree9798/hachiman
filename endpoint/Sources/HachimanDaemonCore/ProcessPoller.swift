@@ -31,14 +31,25 @@ public enum ProcessEvents {
 }
 
 /// Polls the root responder for new processes every few seconds.
+///
+/// While the Endpoint Security sensor is healthy it already reports every process start, so
+/// polled starts are evaluated only against rules that need a command line (`process.args`),
+/// which the sensor doesn't capture. Everything else would otherwise alert twice.
 public actor ProcessPoller {
+    public static let argumentCapability = "process.args"
     let pipeline: DetectionPipeline
     let fetch: @Sendable () async -> JSONValue?
+    let sensorCoversProcesses: @Sendable () async -> Bool
     public private(set) var dropped: Int64 = 0
+    /// Polls made in each mode, for status and tests.
+    public private(set) var fullPolls = 0
+    public private(set) var argumentOnlyPolls = 0
 
-    public init(pipeline: DetectionPipeline, fetch: @escaping @Sendable () async -> JSONValue?) {
+    public init(pipeline: DetectionPipeline, fetch: @escaping @Sendable () async -> JSONValue?,
+                sensorCoversProcesses: @escaping @Sendable () async -> Bool = { false }) {
         self.pipeline = pipeline
         self.fetch = fetch
+        self.sensorCoversProcesses = sensorCoversProcesses
     }
 
     @discardableResult
@@ -46,7 +57,12 @@ public actor ProcessPoller {
         guard let snap = await fetch() else { return 0 }
         dropped += snap["dropped"]?.intValue ?? 0
         let events = ProcessEvents.events(from: snap)
-        if !events.isEmpty { try? await pipeline.ingestLocal(events, source: "poll", nowMicros: nowMicros) }
+        let covered = await sensorCoversProcesses()
+        if covered { argumentOnlyPolls += 1 } else { fullPolls += 1 }
+        if !events.isEmpty {
+            try? await pipeline.ingestLocal(events, source: "poll", nowMicros: nowMicros,
+                                            onlyRulesNeeding: covered ? Self.argumentCapability : nil)
+        }
         return events.count
     }
 }
