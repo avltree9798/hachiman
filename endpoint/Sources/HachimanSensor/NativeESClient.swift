@@ -118,6 +118,11 @@ enum ESProjection {
             o["kind"] = "file.write"
             o["process"] = process(msg.process, version: v)
             if let p = path(msg.event.close.target) { o["target"] = ["path": .string(p), "action": "modified_close"] }
+        case ES_EVENT_TYPE_NOTIFY_OPEN:
+            // Delivered only by CredentialAccessClient, for credential-store paths (inverted target muting).
+            o["kind"] = "file.open"
+            o["process"] = process(msg.process, version: v)
+            if let p = path(msg.event.open.file) { o["target"] = ["path": .string(p), "action": "open"] }
         case ES_EVENT_TYPE_NOTIFY_BTM_LAUNCH_ITEM_ADD, ES_EVENT_TYPE_NOTIFY_BTM_LAUNCH_ITEM_REMOVE:
             let add = msg.event_type == ES_EVENT_TYPE_NOTIFY_BTM_LAUNCH_ITEM_ADD
             o["kind"] = add ? "persistence.add" : "persistence.remove"

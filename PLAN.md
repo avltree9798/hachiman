@@ -19,11 +19,11 @@ This plan covers what changes now. Nothing in it is built yet; it needs your app
 ### Phase A: get the sensor running on this Mac (no new features)
 1. Build Hachiman.app with `--with-es`, move it to /Applications, approve the system extension, and grant Full Disk Access to the sensor.
 2. Check, live: the ES client starts; all mandatory subscriptions are active; events reach the daemon; nothing is dropped under normal load; the Mac page shows **protected**; turning Full Disk Access off is detected within 5 minutes.
-3. Stop double counting. When the sensor reports healthy, the daemon pauses the 3-second process poller (and its own login-item polling), and turns it back on if the sensor goes unhealthy. Otherwise every process would be seen twice.
+3. **Built (2026-12-19).** Stop double counting. When the sensor reports healthy, the daemon pauses the 3-second process poller (and its own login-item polling), and turns it back on if the sensor goes unhealthy. Otherwise every process would be seen twice.
 4. Command lines from ES (`es_exec_arg`), evaluated in memory only, so the 11 behaviour rules also catch short-lived processes. **Decision 1 below.**
 
 ### Phase B: detections that only ES makes possible (notification only, no blocking)
-5. **Credential theft by file access** (the strongest Mac stealer signal). Watch file opens of browser password/cookie stores (Chrome, Brave, Edge, Firefox, Safari), Keychain files, crypto-wallet folders, SSH keys and Telegram/Discord tokens, by any process that isn't that app itself. New rules CRED-010..013. ES `NOTIFY_OPEN` with *target path* muting means only those paths generate events, so volume stays low.
+5. **Built (2026-12-19), not yet run on a real Mac.** **Credential theft by file access** (the strongest Mac stealer signal). Watch file opens of browser password/cookie stores (Chrome, Brave, Edge, Firefox, Safari), Keychain files, crypto-wallet folders, SSH keys and Telegram/Discord tokens, by any process that isn't that app itself. New rules CRED-010..013. ES `NOTIFY_OPEN` with *target path* muting means only those paths generate events, so volume stays low.
 6. **Real-time persistence**: writes into LaunchAgents/LaunchDaemons and shell profiles (`.zshrc`, `.zprofile`), and periodic and cron folders, by unusual processes (PERS-003).
 7. **Defence evasion**: deleting or renaming Hachiman's own files or processes, unloading launchd jobs, and clearing logs (TAMPER-003). Process injection signals (`NOTIFY_GET_TASK`, `NOTIFY_REMOTE_THREAD_CREATE` on other processes) via ES (DEF-010).
 8. Mute rules and allowlists so Hachiman and Apple's own high-volume processes don't flood the pipeline, with event-loss accounting kept honest.

@@ -1739,6 +1739,436 @@
    "expected": [
     "unknown"
    ]
+  },
+  {
+   "rule": "CRED-010",
+   "capabilities": [
+    "file.open"
+   ],
+   "inputs": [
+    {
+     "event": {
+      "event_id": "p1",
+      "kind": "file.open",
+      "target": {
+       "path": "/Users/a/Library/Application Support/Google/Chrome/Default/Login Data"
+      },
+      "process": {
+       "executable_path": "/Users/a/Downloads/x",
+       "executable_basename": "x",
+       "is_platform_binary": false,
+       "signature_status": "adhoc"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "p2",
+      "kind": "file.open",
+      "target": {
+       "path": "/Users/a/Library/Containers/com.apple.Safari/Data/Library/Cookies/Cookies.binarycookies"
+      },
+      "process": {
+       "executable_path": "/bin/cp",
+       "executable_basename": "cp",
+       "is_platform_binary": true,
+       "signing_id": "com.apple.cp"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "n1",
+      "kind": "file.open",
+      "target": {
+       "path": "/Users/a/Library/Application Support/Google/Chrome/Default/Login Data"
+      },
+      "process": {
+       "executable_path": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+       "executable_basename": "Google Chrome",
+       "is_platform_binary": false,
+       "team_id": "EQHXZ8M8AV",
+       "signature_status": "valid"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "n2",
+      "kind": "file.open",
+      "target": {
+       "path": "/Users/a/Library/Application Support/Google/Chrome/Default/Login Data"
+      },
+      "process": {
+       "executable_path": "/System/Library/Frameworks/CoreServices.framework/Frameworks/Metadata.framework/Support/mds",
+       "executable_basename": "mds",
+       "is_platform_binary": true,
+       "signing_id": "com.apple.mds"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "n3",
+      "kind": "file.open",
+      "target": {
+       "path": "/Users/a/Library/Application Support/Google/Chrome/Default/Login Data-journal"
+      },
+      "process": {
+       "executable_path": "/Users/a/Downloads/x",
+       "executable_basename": "x",
+       "is_platform_binary": false,
+       "signature_status": "adhoc"
+      }
+     }
+    }
+   ],
+   "expected": [
+    "match",
+    "match",
+    "no_match",
+    "no_match",
+    "no_match"
+   ]
+  },
+  {
+   "rule": "CRED-010",
+   "capabilities": [
+    "process.exec"
+   ],
+   "inputs": [
+    {
+     "event": {
+      "event_id": "u1",
+      "kind": "file.open",
+      "target": {
+       "path": "/Users/a/Library/Application Support/Google/Chrome/Default/Login Data"
+      },
+      "process": {
+       "executable_path": "/Users/a/Downloads/x",
+       "executable_basename": "x",
+       "is_platform_binary": false,
+       "signature_status": "adhoc"
+      }
+     }
+    }
+   ],
+   "expected": [
+    "unknown"
+   ]
+  },
+  {
+   "rule": "CRED-011",
+   "capabilities": [
+    "file.open"
+   ],
+   "inputs": [
+    {
+     "event": {
+      "event_id": "p1",
+      "kind": "file.open",
+      "target": {
+       "path": "/Users/a/Library/Keychains/login.keychain-db"
+      },
+      "process": {
+       "executable_path": "/Users/a/Downloads/x",
+       "executable_basename": "x",
+       "is_platform_binary": false,
+       "signature_status": "adhoc"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "p2",
+      "kind": "file.open",
+      "target": {
+       "path": "/Users/a/Library/Keychains/login.keychain-db"
+      },
+      "process": {
+       "executable_path": "/bin/cp",
+       "executable_basename": "cp",
+       "is_platform_binary": true,
+       "signing_id": "com.apple.cp"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "n1",
+      "kind": "file.open",
+      "target": {
+       "path": "/Users/a/Library/Keychains/login.keychain-db"
+      },
+      "process": {
+       "executable_path": "/System/Library/Frameworks/CoreServices.framework/Frameworks/Metadata.framework/Support/mds",
+       "executable_basename": "mds",
+       "is_platform_binary": true,
+       "signing_id": "com.apple.mds"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "n2",
+      "kind": "file.open",
+      "target": {
+       "path": "/Users/a/Library/Application Support/Google/Chrome/Default/Login Data"
+      },
+      "process": {
+       "executable_path": "/Users/a/Downloads/x",
+       "executable_basename": "x",
+       "is_platform_binary": false,
+       "signature_status": "adhoc"
+      }
+     }
+    }
+   ],
+   "expected": [
+    "match",
+    "match",
+    "no_match",
+    "no_match"
+   ]
+  },
+  {
+   "rule": "CRED-011",
+   "capabilities": [],
+   "inputs": [
+    {
+     "event": {
+      "event_id": "u1",
+      "kind": "file.open",
+      "target": {
+       "path": "/Users/a/Library/Keychains/login.keychain-db"
+      },
+      "process": {
+       "executable_path": "/Users/a/Downloads/x",
+       "executable_basename": "x",
+       "is_platform_binary": false,
+       "signature_status": "adhoc"
+      }
+     }
+    }
+   ],
+   "expected": [
+    "unknown"
+   ]
+  },
+  {
+   "rule": "CRED-012",
+   "capabilities": [
+    "file.open"
+   ],
+   "inputs": [
+    {
+     "event": {
+      "event_id": "p1",
+      "kind": "file.open",
+      "target": {
+       "path": "/Users/a/Library/Application Support/Exodus/exodus.wallet/seed.seco"
+      },
+      "process": {
+       "executable_path": "/Users/a/Downloads/x",
+       "executable_basename": "x",
+       "is_platform_binary": false,
+       "signature_status": "adhoc"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "p2",
+      "kind": "file.open",
+      "target": {
+       "path": "/Users/a/Library/Application Support/Google/Chrome/Default/Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgpgknn/000003.log"
+      },
+      "process": {
+       "executable_path": "/bin/cp",
+       "executable_basename": "cp",
+       "is_platform_binary": true,
+       "signing_id": "com.apple.cp"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "n1",
+      "kind": "file.open",
+      "target": {
+       "path": "/Users/a/Library/Application Support/Exodus/exodus.wallet/seed.seco"
+      },
+      "process": {
+       "executable_path": "/Applications/Exodus.app/Contents/MacOS/Exodus",
+       "executable_basename": "Exodus",
+       "is_platform_binary": false,
+       "team_id": "ABCDE12345",
+       "signature_status": "valid"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "n2",
+      "kind": "file.open",
+      "target": {
+       "path": "/Users/a/Library/Application Support/Google/Chrome/Default/Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgpgknn/000003.log"
+      },
+      "process": {
+       "executable_path": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+       "executable_basename": "Google Chrome",
+       "is_platform_binary": false,
+       "team_id": "EQHXZ8M8AV",
+       "signature_status": "valid"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "n3",
+      "kind": "file.open",
+      "target": {
+       "path": "/Users/a/Library/Application Support/Exodus/exodus.wallet/seed.seco"
+      },
+      "process": {
+       "executable_path": "/System/Library/Frameworks/CoreServices.framework/Frameworks/Metadata.framework/Support/mds",
+       "executable_basename": "mds",
+       "is_platform_binary": true,
+       "signing_id": "com.apple.mds"
+      }
+     }
+    }
+   ],
+   "expected": [
+    "match",
+    "match",
+    "no_match",
+    "no_match",
+    "no_match"
+   ]
+  },
+  {
+   "rule": "CRED-012",
+   "capabilities": [],
+   "inputs": [
+    {
+     "event": {
+      "event_id": "u1",
+      "kind": "file.open",
+      "target": {
+       "path": "/Users/a/Library/Application Support/Exodus/exodus.wallet/seed.seco"
+      },
+      "process": {
+       "executable_path": "/Users/a/Downloads/x",
+       "executable_basename": "x",
+       "is_platform_binary": false,
+       "signature_status": "adhoc"
+      }
+     }
+    }
+   ],
+   "expected": [
+    "unknown"
+   ]
+  },
+  {
+   "rule": "CRED-013",
+   "capabilities": [
+    "file.open"
+   ],
+   "inputs": [
+    {
+     "event": {
+      "event_id": "p1",
+      "kind": "file.open",
+      "target": {
+       "path": "/Users/a/.ssh/id_ed25519"
+      },
+      "process": {
+       "executable_path": "/Users/a/Downloads/x",
+       "executable_basename": "x",
+       "is_platform_binary": false,
+       "signature_status": "adhoc"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "p2",
+      "kind": "file.open",
+      "target": {
+       "path": "/Users/a/Library/Application Support/Telegram Desktop/tdata/key_datas"
+      },
+      "process": {
+       "executable_path": "/bin/cp",
+       "executable_basename": "cp",
+       "is_platform_binary": true,
+       "signing_id": "com.apple.cp"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "n1",
+      "kind": "file.open",
+      "target": {
+       "path": "/Users/a/.ssh/id_ed25519"
+      },
+      "process": {
+       "executable_path": "/Applications/Tower.app/Contents/MacOS/Tower",
+       "executable_basename": "Tower",
+       "is_platform_binary": false,
+       "team_id": "ZZZZZ99999",
+       "signature_status": "valid"
+      }
+     }
+    },
+    {
+     "event": {
+      "event_id": "n2",
+      "kind": "file.open",
+      "target": {
+       "path": "/Users/a/.ssh/id_ed25519.pub"
+      },
+      "process": {
+       "executable_path": "/Users/a/Downloads/x",
+       "executable_basename": "x",
+       "is_platform_binary": false,
+       "signature_status": "adhoc"
+      }
+     }
+    }
+   ],
+   "expected": [
+    "match",
+    "match",
+    "no_match",
+    "no_match"
+   ]
+  },
+  {
+   "rule": "CRED-013",
+   "capabilities": [],
+   "inputs": [
+    {
+     "event": {
+      "event_id": "u1",
+      "kind": "file.open",
+      "target": {
+       "path": "/Users/a/.ssh/id_ed25519"
+      },
+      "process": {
+       "executable_path": "/Users/a/Downloads/x",
+       "executable_basename": "x",
+       "is_platform_binary": false,
+       "signature_status": "adhoc"
+      }
+     }
+    }
+   ],
+   "expected": [
+    "unknown"
+   ]
   }
  ]
 }

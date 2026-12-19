@@ -1,0 +1,67 @@
+schema_version: 1
+id: CRED-010
+version: 1
+platform: macos
+scope: endpoint
+title: Browser passwords or cookies read by another program
+description: >-
+  A program other than the browser opened a saved-password, cookie or form-data store of Chrome, Brave, Edge, Firefox or Safari. Mac info-stealers copy these files to take over accounts.
+severity: high
+severity_rationale: Reading another app's password and cookie stores is the core of browser credential theft; browsers themselves are excluded.
+confidence: medium
+false_positives:
+  - Password managers importing passwords from a browser
+  - Backup or migration tools that copy the whole home folder
+required_capabilities: [file.open]
+attack: [T1555.003, T1539]
+match:
+  all:
+    - field: kind
+      op: eq
+      value: file.open
+    - any:
+        - field: target.path
+          op: suffix
+          value: "/Login Data"
+        - field: target.path
+          op: suffix
+          value: "/Login Data For Account"
+        - field: target.path
+          op: suffix
+          value: "/Cookies"
+        - field: target.path
+          op: suffix
+          value: "/Web Data"
+        - field: target.path
+          op: suffix
+          value: "/logins.json"
+        - field: target.path
+          op: suffix
+          value: "/key4.db"
+        - field: target.path
+          op: suffix
+          value: "/cookies.sqlite"
+        - field: target.path
+          op: suffix
+          value: "/Cookies.binarycookies"
+    - any:
+        - field: process.team_id
+          op: exists
+          value: false
+        - not:
+            field: process.team_id
+            op: in
+            value: [EQHXZ8M8AV, KL8N8XSYF4, UBF8T346G9, 43AQ936H96]
+    - any:
+        - field: process.is_platform_binary
+          op: eq
+          value: false
+        - field: process.executable_basename
+          op: in
+          value: [cp, ditto, cat, zip, tar, rsync, curl, osascript, sqlite3, python3, perl, ruby, base64, mv, dd, nc]
+dedup_window_seconds: 3600
+action: alert
+recommended_next_steps:
+  - Find the program in the process chain and contain it
+  - Sign the user out of every website (revoke sessions) and change saved passwords
+  - Check for login items it may have added

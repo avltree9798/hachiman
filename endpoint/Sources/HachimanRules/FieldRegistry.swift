@@ -31,7 +31,7 @@ public enum FieldRegistry {
     public static let iocFields: Set<String> = ["process.sha256", "process.cdhash", "target.sha256", "url.hostname"]
     public static let capabilities: Set<String> = [
         "process.exec", "process.fork", "process.exit", "process.hash_enrichment", "process.ancestry", "process.args", "file.create",
-        "file.write", "file.rename", "file.unlink", "persistence.btm", "security.xprotect", "security.gatekeeper",
+        "file.write", "file.open", "file.rename", "file.unlink", "persistence.btm", "security.xprotect", "security.gatekeeper",
         "security.tcc", "network.flow", "mobile.posture", "mobile.url_check", "health",
     ]
 }

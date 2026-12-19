@@ -1,0 +1,48 @@
+schema_version: 1
+id: CRED-013
+version: 1
+platform: macos
+scope: endpoint
+title: SSH keys or messaging sessions read by an unsigned program
+description: >-
+  An unsigned or ad-hoc signed program, or a copy or archive tool, opened a private SSH key or the session data of Telegram or Discord. Stealers take these to reach servers and hijack accounts.
+severity: medium
+severity_rationale: Developers' own tools are signed; unsigned readers of keys and session tokens are suspicious but not conclusive.
+confidence: medium
+false_positives:
+  - Locally built development tools that read SSH keys
+  - Scripts that back up dotfiles with cp or tar
+required_capabilities: [file.open]
+attack: [T1552.004, T1539]
+match:
+  all:
+    - field: kind
+      op: eq
+      value: file.open
+    - any:
+        - field: target.path
+          op: contains
+          value: "/.ssh/id_"
+        - field: target.path
+          op: contains
+          value: "/Telegram Desktop/tdata"
+        - field: target.path
+          op: contains
+          value: "/Application Support/discord/Local Storage"
+    - not:
+        field: target.path
+        op: suffix
+        value: .pub
+    - any:
+        - field: process.signature_status
+          op: in
+          value: [unsigned, adhoc, invalid]
+        - field: process.executable_basename
+          op: in
+          value: [cp, ditto, cat, zip, tar, curl, base64, osascript]
+dedup_window_seconds: 3600
+action: alert
+recommended_next_steps:
+  - Rotate the SSH keys and remove them from servers' authorised keys
+  - End all Telegram and Discord sessions from another device
+  - Contain the program in the process chain

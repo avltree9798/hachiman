@@ -33,6 +33,7 @@ export const COVERAGE_LABELS: Record<string, string> = {
   "es.btm_launch_item_add": "Login & launch items added", "es.btm_launch_item_remove": "Login & launch items removed",
   "es.xp_malware_detected": "XProtect malware detections", "es.xp_malware_remediated": "XProtect malware removals",
   "es.gatekeeper_user_override": "Gatekeeper overrides", "es.tcc_modify": "Privacy permission changes",
+  "es.open_credentials": "Credential-store access", "es.create": "File creation", "es.rename": "File renames", "es.unlink": "File deletion", "es.close": "File writes",
   "sensor.extension": "Sensor extension", "sensor.es_client": "Endpoint Security client", "sensor.fda": "Full Disk Access",
   "sensor.ipc": "Sensor-to-daemon link", "sensor.session": "Sensor session",
 };

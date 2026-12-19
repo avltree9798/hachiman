@@ -132,3 +132,27 @@ struct PollerSensorCoverageTests {
         #expect(args == 1 && full == 0)
     }
 }
+
+@Suite("Credential-store opens")
+struct CredentialOpenTests {
+    @Test func onlySuspiciousOpensAreKept() async throws {
+        let store = try LocalStore.inMemory()
+        let bundle = try RuleBundle.decode(Data(contentsOf: repo.appending(path: "rules/dist/endpoint-rules.json")))
+        let p = DetectionPipeline(store: store, rules: bundle.rules, deviceID: "dev-1", iocs: .empty, capabilities: SensorCapabilities.macOSBaseline,
+                                  agents: AgentIdentities([]), selfProcesses: [], platform: .macos)
+        let login = "/Users/a/Library/Application Support/Google/Chrome/Default/Login Data"
+        func open(_ pid: Int64, _ proc: [String: JSONValue]) -> JSONValue {
+            var pr = proc
+            pr["pid"] = .int(pid); pr["pid_version"] = 1; pr["uid"] = 501
+            return ["kind": "file.open", "occurred_at": .string(UTCTimestamp.format(micros: now)), "process": .object(pr),
+                    "target": ["path": .string(login), "action": "open"]]
+        }
+        let chrome = open(10, ["executable_path": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "is_platform_binary": false,
+                               "team_id": "EQHXZ8M8AV", "signing_flags": 0x1])
+        let stealer = open(11, ["executable_path": "/Users/a/Downloads/update", "is_platform_binary": false, "signing_flags": 0])
+        try await p.ingestLocal([chrome, stealer], source: "test", nowMicros: now)
+        let (alerts, _) = try store.listAlerts(status: nil, limit: 10, cursor: nil)
+        #expect(alerts.map(\.ruleID) == ["CRED-010"])
+        #expect(try store.eventCount() == 1)  // Chrome reading its own passwords leaves no trace
+    }
+}

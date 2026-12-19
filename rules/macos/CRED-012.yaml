@@ -1,0 +1,83 @@
+schema_version: 1
+id: CRED-012
+version: 1
+platform: macos
+scope: endpoint
+title: Crypto wallet data read by another program
+description: >-
+  A program other than the wallet app or browser opened the data of a cryptocurrency wallet (Exodus, Electrum, Atomic, Ledger Live, Bitcoin Core, or the MetaMask, Phantom and Coinbase browser extensions). Mac stealers target these first.
+severity: high
+severity_rationale: Wallet theft is irreversible and wallet data is opened only by its own app.
+confidence: medium
+false_positives:
+  - Backup tools that copy the home folder
+  - A wallet app installed outside /Applications
+required_capabilities: [file.open]
+attack: [T1005, T1555]
+match:
+  all:
+    - field: kind
+      op: eq
+      value: file.open
+    - any:
+        - field: target.path
+          op: contains
+          value: "/Application Support/Exodus/exodus.wallet"
+        - field: target.path
+          op: contains
+          value: "/.electrum/wallets"
+        - field: target.path
+          op: contains
+          value: "/Application Support/atomic/Local Storage"
+        - field: target.path
+          op: contains
+          value: "/Application Support/Ledger Live"
+        - field: target.path
+          op: contains
+          value: "/Application Support/Bitcoin/wallets"
+        - field: target.path
+          op: contains
+          value: "/Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgpgknn"
+        - field: target.path
+          op: contains
+          value: "/Local Extension Settings/bfnaelmomeimhlpmgjnjophhpkkoljpa"
+        - field: target.path
+          op: contains
+          value: "/Local Extension Settings/hnfanknocfeofbddgcijnmhnfnkdnaad"
+    - not:
+        any:
+            - field: process.executable_path
+              op: prefix
+              value: "/Applications/Exodus.app/"
+            - field: process.executable_path
+              op: prefix
+              value: "/Applications/Electrum.app/"
+            - field: process.executable_path
+              op: prefix
+              value: "/Applications/Atomic Wallet.app/"
+            - field: process.executable_path
+              op: prefix
+              value: "/Applications/Ledger Live.app/"
+            - field: process.executable_path
+              op: prefix
+              value: "/Applications/Bitcoin-Qt.app/"
+    - any:
+        - field: process.team_id
+          op: exists
+          value: false
+        - not:
+            field: process.team_id
+            op: in
+            value: [EQHXZ8M8AV, KL8N8XSYF4, UBF8T346G9, 43AQ936H96]
+    - any:
+        - field: process.is_platform_binary
+          op: eq
+          value: false
+        - field: process.executable_basename
+          op: in
+          value: [cp, ditto, cat, zip, tar, rsync, curl, osascript, sqlite3, python3, perl, ruby, base64, mv, dd, nc]
+dedup_window_seconds: 3600
+action: alert
+recommended_next_steps:
+  - Move funds to a new wallet from a clean device
+  - Contain the program in the process chain

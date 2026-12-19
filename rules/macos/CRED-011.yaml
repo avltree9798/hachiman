@@ -1,0 +1,37 @@
+schema_version: 1
+id: CRED-011
+version: 1
+platform: macos
+scope: endpoint
+title: Keychain file read by an unexpected program
+description: >-
+  A third-party program, or a copy or archive tool, opened a keychain database in a Library/Keychains folder. Stealers copy login.keychain-db to crack it offline.
+severity: high
+severity_rationale: macOS reads keychains through its own services; direct file access by anything else is rarely legitimate.
+confidence: medium
+false_positives:
+  - Backup tools that copy the home folder file by file
+  - Administrators copying a keychain during a migration
+required_capabilities: [file.open]
+attack: [T1555.001]
+match:
+  all:
+    - field: kind
+      op: eq
+      value: file.open
+    - field: target.path
+      op: contains
+      value: /Library/Keychains/
+    - any:
+        - field: process.is_platform_binary
+          op: eq
+          value: false
+        - field: process.executable_basename
+          op: in
+          value: [cp, ditto, cat, zip, tar, rsync, curl, osascript, sqlite3, python3, perl, ruby, base64, mv, dd, nc]
+dedup_window_seconds: 3600
+action: alert
+recommended_next_steps:
+  - Contain the program in the process chain
+  - Change the user's login password (it also protects the login keychain)
+  - Rotate secrets stored in the keychain

@@ -31,6 +31,7 @@ CAPABILITIES = {
     "process.args",
     "file.create",
     "file.write",
+    "file.open",
     "file.rename",
     "file.unlink",
     "persistence.btm",

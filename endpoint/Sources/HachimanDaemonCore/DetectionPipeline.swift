@@ -201,6 +201,8 @@ public actor DetectionPipeline {
         let matched = try evaluate(event, ancestry: ancestry, eventID: eventID, occurred: occurred, nowMicros: nowMicros, onlyRulesNeeding: onlyRulesNeeding)
         // Polled process starts are many and mostly routine: keep only the ones a rule matched.
         if source == "poll" || source == "scan", !matched { return }
+        // Credential-file opens are mostly the owning app at work: keep only the suspicious ones.
+        if kind == "file.open", !matched { return }
         try store.insertEvent(id: eventID, occurredAt: occurred, observedAt: nowMicros, kind: kind, processInstanceID: procKey?.instanceID,
                               payload: Self.withoutArguments(event), priority: matched ? 1 : 0)
     }

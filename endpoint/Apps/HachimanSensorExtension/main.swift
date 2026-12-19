@@ -64,19 +64,25 @@ nonisolated func runSensor() -> Never {
         link.send(msg.canonicalData()) { _ in }
     }
 
-    let client = NativeESClient(
-        onEvent: { event, hash in
-            let ordinal: UInt64? = state.lock.withLock {
-                state.lastEventMicros = UTCTimestamp.micros(Date())
-                return state.sender.enqueue(event)
-            }
-            if let hash, let ordinal {
-                hashWorker.submit(hash, originalEventID: EventIDs.derive(bootID: bootID, session: session, ordinal: ordinal))
-            }
-        },
-        onDrops: { d in state.lock.withLock { state.drops.typeDropped += d.typeDropped; state.drops.globalDropped += d.globalDropped } })
+    let enqueue: @Sendable (JSONValue, HashRequest?) -> Void = { event, hash in
+        let ordinal: UInt64? = state.lock.withLock {
+            state.lastEventMicros = UTCTimestamp.micros(Date())
+            return state.sender.enqueue(event)
+        }
+        if let hash, let ordinal {
+            hashWorker.submit(hash, originalEventID: EventIDs.derive(bootID: bootID, session: session, ordinal: ordinal))
+        }
+    }
+    let countDrops: @Sendable (KernelSequenceTracker.Drops) -> Void = { d in
+        state.lock.withLock { state.drops.typeDropped += d.typeDropped; state.drops.globalDropped += d.globalDropped }
+    }
+    let client = NativeESClient(onEvent: enqueue, onDrops: countDrops)
 
     let startResult = client.start()
+    // Credential-store opens (CRED-010..013) on their own client; optional, so a failure here
+    // shows as the subscription being off rather than the sensor being unprotected.
+    let credentials = CredentialAccessClient(onEvent: { enqueue($0, nil) }, onDrops: countDrops)
+    if startResult == .success { credentials.start(targets: CredentialPaths.all()) }
     state.fdaEvidence = startResult == .success ? .granted(verifiedAtMicros: UTCTimestamp.micros(Date())) : (startResult == .errNotPermitted ? .denied(observedAtMicros: UTCTimestamp.micros(Date())) : .unknown)
 
     /// Periodic FDA verification with a fresh, short-lived ES client. NOT_PERMITTED
@@ -116,11 +122,14 @@ nonisolated func runSensor() -> Never {
             state.lastFDAProbe = Date()
             return true
         }
-        if due { verifyFDA() }
+        if due {
+            verifyFDA()
+            credentials.watch(CredentialPaths.all())  // new browser profiles or users, every 4 minutes
+        }
         let (fda, dropped, queued) = state.lock.withLock { (state.fdaEvidence, state.sender.stats.overflowDropped, state.sender.queueDepth) }
         let snapshot = SensorHealthSnapshot(
             extensionState: .activatedEnabled, clientResult: client.lastResult, fdaEvidence: fda,
-            mandatorySubscriptions: SensorHealthSnapshot.requiredSubscriptions, activeSubscriptions: client.activeSubscriptions,
+            mandatorySubscriptions: SensorHealthSnapshot.requiredSubscriptions, activeSubscriptions: client.activeSubscriptions.union(credentials.activeSubscriptions),
             sessionAlive: client.lastResult == .success, ipcConnected: true, lastHeartbeatMicros: UTCTimestamp.micros(Date()),
             eventLossRatio: queued > 0 ? Double(dropped) / Double(max(1, queued + dropped)) : 0, hashCoverageRatio: 1)
         guard let snapJSON = try? JSONEncoder().encode(snapshot), let snapValue = try? StrictJSON.parse(snapJSON) else { return }
