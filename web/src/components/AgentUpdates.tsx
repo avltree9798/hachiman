@@ -45,7 +45,7 @@ export function AgentUpdates() {
   const versions = Object.entries(data?.fleet_versions ?? {}).sort();
   return (
     <Card>
-      <CardHeader title="Mac agent updates" description="Macs install a release only if every binary is signed by your team, is newer than what they run, and matches the SHA-256 registered here." />
+      <CardHeader title="Mac agent updates" actions={<span className="text-xs text-muted" title="Macs install a release only if every binary is signed by your team, is newer than what they run, and matches the SHA-256 registered here.">Signed releases only</span>} />
       <CardBody className="space-y-4 text-sm">
         {error && <p role="alert" className="text-danger">{error}</p>}
         {notice && <p role="status">{notice}</p>}

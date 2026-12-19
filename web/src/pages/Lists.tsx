@@ -23,7 +23,8 @@ type Picked = { name: string; bytes: Uint8Array; check: ListCheck };
 
 /** Lists the console publishes to phones: ad-blocking rules (uploaded here) and
  * malicious domains (collected from abuse.ch automatically). Both are signed. */
-export function Lists() {
+/** What devices download from this console: ad list, threat feeds, Mac agent releases. Shown as a Settings tab. */
+export function DeviceContent() {
   const [data, setData] = useState<ContentListsOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -69,14 +70,23 @@ export function Lists() {
 
   const current = data?.lists.find((l) => l.status === "published");
   const t = data?.threat;
+  const feed = (label: string, f: { configured: boolean; last_error: string | null; last_success_at: string | null } | null | undefined, count: string | null, source: string) => (
+    <li className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm">
+      <span><span className="font-medium">{label}</span> <span className="text-xs text-muted">· {source}</span></span>
+      {!f ? <span className="text-xs text-muted">Loading…</span> : !f.configured ? <span className="text-xs text-muted">Needs the ABUSECH_AUTH_KEY Worker secret</span> : (
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="tnum">{count}</span>
+          {f.last_error ? <Badge tone="danger">Last fetch failed ({f.last_error})</Badge> : <Badge>Updated {relative(f.last_success_at)}</Badge>}
+        </span>
+      )}
+    </li>
+  );
   return (
-    <>
-      <PageHeader title="Lists" description="What your devices download from this console: iPhone block lists and Mac agent updates. Devices verify everything before installing it." />
-      <Page>
+    <div className="space-y-4">
         <ErrorState error={error} />
         <Card>
-          <CardHeader title="Ad blocking"
-            description={current ? `Version ${current.version}: ${current.rule_count.toLocaleString()} rules, published ${relative(current.published_at)}.` : "Nothing published yet. Phones block no ads until you publish a list."} />
+          <CardHeader title="iPhone ad blocking"
+            actions={current ? <Badge tone="ok">Version {current.version} · {current.rule_count.toLocaleString()} rules</Badge> : <Badge tone="warn">Nothing published</Badge>} />
           <CardBody className="space-y-3">
             <label className="flex flex-col gap-1 text-xs text-muted">Safari content-blocker list (.json)
               <input type="file" accept="application/json,.json" onChange={(e) => void pick(e)} disabled={!!progress}
@@ -95,52 +105,39 @@ export function Lists() {
             ))}
             {progress && <p role="status" className="text-sm text-muted">{progress}</p>}
             {notice && <p role="status" className="text-sm">{notice}</p>}
-            <p className="text-xs text-muted">Phones also refuse a list that doesn't compile in Safari, or that would block ordinary sites, and keep their current list. Ads inside YouTube videos can't be blocked by Safari content blockers.</p>
+            <p className="text-xs text-muted">Phones refuse a list that doesn't compile in Safari or would block ordinary sites, and keep their current one.</p>
           </CardBody>
-        </Card>
-        <Card>
-          <CardHeader title="Malicious domains" description="Collected every 15 minutes from abuse.ch URLhaus (sites currently distributing malware). Popular and shared sites are never added." />
-          <CardBody className="text-sm">
-            {!t ? <p className="text-muted">Loading…</p> : !t.configured ? (
-              <p>Not collecting yet. Add your free abuse.ch Auth-Key as the Worker secret <code className="font-mono">ABUSECH_AUTH_KEY</code>.</p>
-            ) : (
-              <div className="flex flex-wrap items-center gap-3">
-                <span>{t.host_count.toLocaleString()} domains</span>
-                {t.last_error ? <Badge tone="danger">Last fetch failed ({t.last_error})</Badge> : <Badge>Updated {relative(t.last_success_at)}</Badge>}
-                {t.last_error?.includes("unknown_auth_key") && <span className="text-xs text-muted">abuse.ch didn't accept the key. Check ABUSECH_AUTH_KEY is your Auth-Key from auth.abuse.ch.</span>}
-              </div>
-            )}
-          </CardBody>
-        </Card>
-        <Card>
-          <CardHeader title="Known-malware files" description="SHA-256s of malware samples reported in the last 60 days (abuse.ch MalwareBazaar). Macs match them locally against running programs, login items, apps and downloads." />
-          <CardBody className="text-sm">
-            {!malware ? <p className="text-muted">Loading…</p> : !malware.configured ? <p>Uses the same ABUSECH_AUTH_KEY as malicious domains.</p> : (
-              <div className="flex flex-wrap items-center gap-3">
-                <span>{malware.hash_count.toLocaleString()} hashes</span>
-                {malware.last_error ? <Badge tone="danger">Last fetch failed ({malware.last_error})</Badge> : <Badge>Updated {relative(malware.last_success_at)}</Badge>}
-              </div>
-            )}
-          </CardBody>
-        </Card>
-        <AgentUpdates />
-        <Card>
-          <CardHeader title="Ad list history" />
-          {!data ? <p className="px-4 py-3 text-sm text-muted">Loading…</p> : data.lists.length === 0 ? <EmptyState title="No versions yet" /> : (
-            <ul className="divide-y divide-line">
-              {data.lists.map((l) => (
-                <li key={l.id} className="flex items-center justify-between gap-2 px-4 py-2 text-sm">
-                  <span>Version {l.version} · {l.rule_count.toLocaleString()} rules</span>
-                  <span className="flex items-center gap-2 text-xs text-muted">
-                    {l.status === "published" ? <Badge tone="ok">Live</Badge> : l.status === "draft" ? <Badge>Unfinished upload</Badge> : null}
-                    {relative(l.published_at ?? l.created_at)}
-                  </span>
-                </li>
-              ))}
-            </ul>
+          {data && data.lists.length > 0 && (
+            <details className="border-t border-line">
+              <summary className="cursor-pointer list-none px-4 py-2 text-xs font-medium text-muted hover:text-ink">History ({data.lists.length})</summary>
+              <ul className="divide-y divide-line border-t border-line">
+                {data.lists.map((l) => (
+                  <li key={l.id} className="flex items-center justify-between gap-2 px-4 py-2 text-sm">
+                    <span>Version {l.version} · {l.rule_count.toLocaleString()} rules</span>
+                    <span className="flex items-center gap-2 text-xs text-muted">
+                      {l.status === "published" ? <Badge tone="ok">Live</Badge> : l.status === "draft" ? <Badge>Unfinished upload</Badge> : null}
+                      {relative(l.published_at ?? l.created_at)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </details>
           )}
         </Card>
-      </Page>
-    </>
+        <Card>
+          <CardHeader title="Threat feeds" actions={<span className="text-xs text-muted">abuse.ch · every 15 min</span>} />
+          <ul className="divide-y divide-line">
+            {feed("Malicious domains", t, t?.configured ? `${(t.host_count ?? 0).toLocaleString()} domains` : null, "blocked on iPhones")}
+            {feed("Known-malware files", malware, malware?.configured ? `${(malware.hash_count ?? 0).toLocaleString()} hashes` : null, "matched on Macs")}
+          </ul>
+          {t?.last_error?.includes("unknown_auth_key") && <p className="border-t border-line px-4 py-2 text-xs text-muted">abuse.ch didn't accept the key. Check ABUSECH_AUTH_KEY is your Auth-Key from auth.abuse.ch.</p>}
+        </Card>
+        <AgentUpdates />
+    </div>
   );
 }
+
+export function Lists() {
+  return <><PageHeader title="Device content" /><Page><DeviceContent /></Page></>;
+}
+

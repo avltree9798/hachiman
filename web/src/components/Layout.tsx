@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Me } from "../api/types";
-import { BrandMark, IconAlerts, IconAudit, IconDevices, IconGroups, IconHunt, IconIncidents, IconLists, IconSettings, IconVuln, IconOverview, IconPolicies } from "./Icons";
+import { BrandMark, IconAlerts, IconAudit, IconDevices, IconGroups, IconHunt, IconIncidents, IconSettings, IconVuln, IconOverview, IconPolicies } from "./Icons";
 
 export const NAV = [
   { id: "overview", label: "Overview", icon: <IconOverview />, section: "Monitor" },
@@ -11,8 +11,7 @@ export const NAV = [
   { id: "vulnerabilities", label: "Vulnerabilities", icon: <IconVuln /> },
   { id: "groups", label: "Groups", icon: <IconGroups /> },
   { id: "policies", label: "Policies", icon: <IconPolicies /> },
-  { id: "lists", label: "Lists", icon: <IconLists />, adminOnly: true, section: "Administration" },
-  { id: "settings", label: "Settings", icon: <IconSettings />, adminOnly: true },
+  { id: "settings", label: "Settings", icon: <IconSettings />, adminOnly: true, section: "Administration" },
   { id: "audit", label: "Audit log", icon: <IconAudit />, adminOnly: true },
 ] as const;
 
@@ -32,7 +31,7 @@ export function Shell({ me, active, children }: { me: Me | null; active: string;
         <nav aria-label="Main" className="overflow-x-auto px-2 pb-2 md:flex-1 md:pb-0">
           <ul className="flex gap-1 md:flex-col">
             {items.map((n, i) => {
-              const current = active === n.id || (n.id === "alerts" && active.startsWith("alert/")) || (n.id === "devices" && active.startsWith("device/"));
+              const current = active === n.id || (n.id === "settings" && active === "lists") || (n.id === "alerts" && active.startsWith("alert/")) || (n.id === "devices" && active.startsWith("device/"));
               return (
                 <li key={n.id} className="contents">
                   {"section" in n && <p aria-hidden className={`hidden px-2.5 pb-1 pt-4 text-2xs font-medium uppercase tracking-wider text-muted/70 md:block${i === 0 ? " !pt-1" : ""}`}>{n.section}</p>}

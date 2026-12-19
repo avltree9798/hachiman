@@ -5,9 +5,11 @@ import { Badge } from "../components/Badge";
 import { Button } from "../components/Button";
 import { Card, CardBody, CardHeader } from "../components/Card";
 import { Page, PageHeader } from "../components/Layout";
-import { EmptyState, ErrorState } from "../components/States";
+import { ErrorState } from "../components/States";
 import { Mono } from "../components/Table";
 import { relative } from "../lib/format";
+import { TabPanel, Tabs } from "../components/Tabs";
+import { DeviceContent } from "./Lists";
 
 const SEVERITIES: Severity[] = ["low", "medium", "high", "critical"];
 const KINDS: { value: ChannelKind; label: string; placeholder: string }[] = [
@@ -21,7 +23,14 @@ const input = "h-8 rounded-md border border-line bg-surface px-2.5 text-sm text-
 function statusTone(s: string | null) { return s === "sent" ? "ok" : s ? "danger" : "neutral"; }
 
 /** Admin settings: where alerts are delivered, and which known-good software is excepted. */
-export function Settings() {
+const TABS = [{ id: "notifications", label: "Notifications" }, { id: "exceptions", label: "Exceptions" }, { id: "content", label: "Device content" }];
+
+export function Settings({ initialTab }: { initialTab?: string } = {}) {
+  const [tab, setTabState] = useState(() => {
+    const t = initialTab ?? new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("tab");
+    return TABS.some((x) => x.id === t) ? t! : "notifications";
+  });
+  const setTab = (t: string) => { setTabState(t); history.replaceState(null, "", `#/settings${t === "notifications" ? "" : `?tab=${t}`}`); };
   const [channels, setChannels] = useState<NotificationChannel[] | null>(null);
   const [exceptions, setExceptions] = useState<AlertException[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -67,12 +76,16 @@ export function Settings() {
 
   return (
     <>
-      <PageHeader title="Settings" description="Where alerts go, and which known-good software rules should ignore." />
+      <PageHeader title="Settings" />
       <Page>
+        <Tabs label="Settings sections" items={TABS} value={tab} onChange={setTab} />
+        {tab === "content" ? <TabPanel id="content"><DeviceContent /></TabPanel> : (
+        <TabPanel id={tab}>
         <ErrorState error={error} />
         {notice && <p role="status" className="text-sm">{notice}</p>}
+        {tab === "notifications" ? (
         <Card>
-          <CardHeader title="Alert notifications" description="New alerts at or above a channel's severity are sent within seconds and retried if the channel is down." />
+          <CardHeader title="Alert channels" description="Alerts at or above a channel's minimum severity are sent within seconds, with retries." />
           <CardBody className="space-y-3 text-sm">
             {secret && (
               <div role="status" className="rounded-md border border-line bg-subtle p-3">
@@ -127,9 +140,10 @@ export function Settings() {
             <p className="text-xs text-muted">Slack and Discord URLs contain a token: the console only ever shows them masked.</p>
           </CardBody>
         </Card>
+        ) : (
         <Card>
-          <CardHeader title="Exceptions" description="Known-good software a rule keeps flagging. Add them from an alert's page; matching alerts become false positives with no notification or automatic response." />
-          {!exceptions ? <p className="px-4 py-3 text-sm text-muted">Loading…</p> : exceptions.length === 0 ? <EmptyState title="No exceptions" /> : (
+          <CardHeader title="Exceptions" description="Added from an alert's page. Matching alerts are closed as false positives, without notifications or automatic response." />
+          {!exceptions ? <p className="px-4 py-3 text-sm text-muted">Loading…</p> : exceptions.length === 0 ? <p className="px-4 py-3 text-sm text-muted">No exceptions.</p> : (
             <ul className="divide-y divide-line">
               {exceptions.map((x) => (
                 <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm">
@@ -145,6 +159,9 @@ export function Settings() {
             </ul>
           )}
         </Card>
+        )}
+        </TabPanel>
+        )}
       </Page>
     </>
   );

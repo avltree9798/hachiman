@@ -51,11 +51,11 @@ export function ContentHistory() {
   useEffect(() => { void load(); }, []);
   return (
     <Card>
-      <CardHeader title="Detection content" description="Rule bundles, signed offline with the deployment root keys and verified on every device." />
+      <CardHeader title="Detection content" actions={<span className="text-xs text-muted">signed offline · verified on every device</span>} />
       <ErrorState error={error} onRetry={() => void load()} />
       {unconfigured ? (
-        <EmptyState title="Detection content updates aren't set up">Devices use the signed rules they shipped with. Generate deployment root keys to publish updates.</EmptyState>
-      ) : !rows ? <Skeleton label="Loading detection content" /> : rows.length === 0 ? <EmptyState title="No content updates published">Devices keep using their bundled, signed rules.</EmptyState> : (
+        <p className="px-4 py-3 text-sm text-muted">Updates aren't set up: devices use the signed rules they shipped with. Generate deployment root keys to publish updates.</p>
+      ) : !rows ? <Skeleton label="Loading detection content" /> : rows.length === 0 ? <p className="px-4 py-3 text-sm text-muted">No updates published. Devices keep using their bundled, signed rules.</p> : (
         <Table label="Detection content">
           <thead><tr><Th>Epoch · version</Th><Th>Digest</Th><Th className="hidden md:table-cell">Predecessor</Th><Th>Registered</Th></tr></thead>
           <tbody>{rows.map((r, idx) => (

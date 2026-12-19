@@ -57,9 +57,7 @@ function PolicyEditor({ policy, rules, isAdmin, onSaved }: {
     <Card>
       <CardHeader
         title={policy.name}
-        description={policy.scope === "default"
-          ? "Applies to every device without a group policy of its own."
-          : "Applies to this group's devices and replaces the default policy for them."}
+        description={policy.scope === "default" ? "Every device without a group policy." : "This group's devices; replaces the default for them."}
         actions={<span className="text-xs text-muted">version {policy.version}{policy.updated_at ? ` · ${relative(policy.updated_at)}` : ""}</span>} />
       <Table label={`Rules in ${policy.name}`}>
         <thead><tr><Th>On</Th><Th>Rule</Th><Th>Severity</Th><Th>Automatic response</Th></tr></thead>
@@ -167,11 +165,11 @@ export function PoliciesPage({ isAdmin }: { isAdmin: boolean }) {
 
   return (
     <>
-      <PageHeader title="Policies" description="Choose which detections run, at what severity, and which response options are allowed, for all devices or per group." />
+      <PageHeader title="Policies" />
       <Page>
         <ErrorState error={error} onRetry={() => void load()} />
         {!rules ? <Card><Skeleton label="Loading policies" /></Card> : (
-          <div className="grid gap-3 lg:grid-cols-[14rem_1fr]">
+          <div className="grid items-start gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
             <Card className="self-start">
               <nav aria-label="Policies" className="flex flex-col p-1">
                 {policies.map((p) => (
