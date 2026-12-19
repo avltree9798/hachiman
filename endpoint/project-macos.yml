@@ -87,6 +87,9 @@ targets:
       properties:
         CFBundleDisplayName: Hachiman Sensor
         NSSystemExtensionUsageDescription: Hachiman Sensor observes process, file, persistence and security events to detect suspicious activity on this Mac. It does not block activity.
+        # Required for an Endpoint Security system extension: without it sysextd can't place the
+        # extension in a category ("does not appear to belong to any extension categories").
+        NSEndpointSecurityMachServiceName: $(TeamIdentifierPrefix)uk.co.avltree9798.hachiman.sensor.xpc
         HachimanTeamID: $(DEVELOPMENT_TEAM)
     entitlements:
       path: Apps/Config/HachimanSensorExtension.entitlements
