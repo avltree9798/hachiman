@@ -18,6 +18,7 @@ settings:
     ENABLE_HARDENED_RUNTIME: YES
     DEVELOPMENT_TEAM: ""   # set by the release pipeline from CI secrets, never committed
     CODE_SIGN_STYLE: Manual
+    CURRENT_PROJECT_VERSION: "1"  # build-macos-app.sh stamps a timestamp, so macOS replaces activated extensions
   configs:
     # No get-task-allow in shipped builds (development signing adds it by default): nothing
     # may attach a debugger to the sensor or the filter.
@@ -55,6 +56,7 @@ targets:
       path: Apps/Config/HachimanApp-Info.plist
       properties:
         CFBundleDisplayName: Hachiman
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.utilities
         HachimanTeamID: $(DEVELOPMENT_TEAM)
     entitlements:
@@ -86,6 +88,7 @@ targets:
       path: Apps/Config/HachimanSensorExtension-Info.plist
       properties:
         CFBundleDisplayName: Hachiman Sensor
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundlePackageType: SYSX  # marks the bundle as a system extension (sysextd rejects it otherwise)
         NSSystemExtensionUsageDescription: Hachiman Sensor observes process, file, persistence and security events to detect suspicious activity on this Mac. It does not block activity.
         # Required for an Endpoint Security system extension: without it sysextd can't place the
@@ -122,6 +125,7 @@ targets:
       path: Apps/Config/HachimanNetworkFilter-Info.plist
       properties:
         CFBundleDisplayName: Hachiman Network Filter
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         HachimanTeamID: $(DEVELOPMENT_TEAM)
         CFBundlePackageType: SYSX  # marks the bundle as a system extension (sysextd rejects it otherwise)
         NSSystemExtensionUsageDescription: Hachiman Network Filter can isolate this Mac from the network during a security incident, at an administrator's signed request. It does not inspect or block traffic otherwise.

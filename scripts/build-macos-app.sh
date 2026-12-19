@@ -19,7 +19,8 @@ cd "$ROOT/endpoint"
 xcodegen generate --spec project-macos.yml >/dev/null
 DERIVED="$ROOT/dist/.derived-app"
 xcodebuild -project HachimanApp.xcodeproj -scheme HachimanApp -configuration "$CONFIG" -destination 'generic/platform=macOS' \
-  -derivedDataPath "$DERIVED" DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic -allowProvisioningUpdates build | tail -3
+  -derivedDataPath "$DERIVED" DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic -allowProvisioningUpdates \
+  CURRENT_PROJECT_VERSION="$(date -u +%Y%m%d%H%M)" build | tail -3
 APP="$DERIVED/Build/Products/$CONFIG/Hachiman.app"
 codesign --verify --deep --strict "$APP"
 mkdir -p "$ROOT/dist/macos"
