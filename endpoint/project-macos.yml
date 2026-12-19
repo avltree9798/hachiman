@@ -86,6 +86,7 @@ targets:
       path: Apps/Config/HachimanSensorExtension-Info.plist
       properties:
         CFBundleDisplayName: Hachiman Sensor
+        CFBundlePackageType: SYSX  # marks the bundle as a system extension (sysextd rejects it otherwise)
         NSSystemExtensionUsageDescription: Hachiman Sensor observes process, file, persistence and security events to detect suspicious activity on this Mac. It does not block activity.
         # Required for an Endpoint Security system extension: without it sysextd can't place the
         # extension in a category ("does not appear to belong to any extension categories").
@@ -122,6 +123,7 @@ targets:
       properties:
         CFBundleDisplayName: Hachiman Network Filter
         HachimanTeamID: $(DEVELOPMENT_TEAM)
+        CFBundlePackageType: SYSX  # marks the bundle as a system extension (sysextd rejects it otherwise)
         NSSystemExtensionUsageDescription: Hachiman Network Filter can isolate this Mac from the network during a security incident, at an administrator's signed request. It does not inspect or block traffic otherwise.
         NetworkExtension:
           NEMachServiceName: $(TeamIdentifierPrefix)uk.co.avltree9798.hachiman.netfilter.xpc
