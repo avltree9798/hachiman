@@ -18,6 +18,13 @@ settings:
     ENABLE_HARDENED_RUNTIME: YES
     DEVELOPMENT_TEAM: ""   # set by the release pipeline from CI secrets, never committed
     CODE_SIGN_STYLE: Manual
+  configs:
+    # No get-task-allow in shipped builds (development signing adds it by default): nothing
+    # may attach a debugger to the sensor or the filter.
+    Release:
+      CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+    Release-NoES:
+      CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
 packages:
   HachimanEndpoint:
     path: .
@@ -54,7 +61,7 @@ targets:
       path: Apps/Config/HachimanApp.entitlements
       properties:
         com.apple.developer.system-extension.install: true
-        com.apple.developer.networking.networkextension: [content-filter-provider-systemextension]
+        com.apple.developer.networking.networkextension: [content-filter-provider]  # Apple Development signing; Developer ID needs content-filter-provider-systemextension
         com.apple.security.application-groups: [$(TeamIdentifierPrefix)uk.co.avltree9798.hachiman]
     settings:
       base:
@@ -120,7 +127,7 @@ targets:
     entitlements:
       path: Apps/Config/HachimanNetworkFilter.entitlements
       properties:
-        com.apple.developer.networking.networkextension: [content-filter-provider-systemextension]
+        com.apple.developer.networking.networkextension: [content-filter-provider]  # Apple Development signing; Developer ID needs content-filter-provider-systemextension
         com.apple.security.app-sandbox: true
         com.apple.security.network.client: true
         com.apple.security.application-groups: [$(TeamIdentifierPrefix)uk.co.avltree9798.hachiman]
