@@ -37,14 +37,10 @@ export function Devices({ isAdmin, initialGroup = "" }: { isAdmin: boolean; init
         + " Results appear as the phones report.");
     } catch (e) { setError(e instanceof ApiError ? e.message : "Couldn't request scans."); }
   };
-  const revoke = async (id: string, label: string) => {
-    if (!confirm(`Revoke ${label}? It stops syncing immediately and must be re-enrolled.`)) return;
-    try { await api.revokeDevice(id); await list.reload(); } catch { setError("Couldn't revoke the device."); }
-  };
 
   return (
     <>
-      <PageHeader title="Devices" description="A device shows as protected only while its last Full Disk Access verification is fresh."
+      <PageHeader title="Devices"
         actions={isAdmin && (
           <span className="flex gap-2">
             <Button onClick={() => void scanAll()}>{group && group !== "none" ? "Scan this group's iPhones" : "Scan all iPhones"}</Button>
@@ -71,7 +67,7 @@ export function Devices({ isAdmin, initialGroup = "" }: { isAdmin: boolean; init
             <EmptyState title={group ? "No devices in this group" : "No devices enrolled"}>Create an enrolment token, then enter it in the Hachiman app on the Mac or iPhone.</EmptyState>
           ) : (
             <Table label="Devices">
-              <thead><tr><Th>Device</Th><Th>Protection</Th><Th className="hidden sm:table-cell">Group</Th><Th className="hidden md:table-cell">Last heartbeat</Th><Th className="hidden lg:table-cell">Versions</Th>{isAdmin && <Th><span className="sr-only">Actions</span></Th>}</tr></thead>
+              <thead><tr><Th>Device</Th><Th>Protection</Th><Th className="hidden sm:table-cell">Group</Th><Th className="hidden md:table-cell">Last heartbeat</Th><Th className="hidden lg:table-cell">Agent</Th></tr></thead>
               <tbody>
                 {list.items.map((d) => {
                   const v = deviceStatus(d);
@@ -79,11 +75,10 @@ export function Devices({ isAdmin, initialGroup = "" }: { isAdmin: boolean; init
                   return (
                     <Tr key={d.id} onClick={() => { window.location.hash = `/device/${d.id}`; }}>
                       <Td><a href={`#/device/${d.id}`} onClick={(e) => e.stopPropagation()} className="font-medium hover:text-accent hover:underline">{name}</a><p className="text-xs text-muted">{d.platform === "ios" ? "iOS" : "macOS"} {d.os_version}</p></Td>
-                      <Td><StatusBadge view={v} /><p className="mt-1 max-w-sm text-xs text-muted">{v.detail}</p></Td>
+                      <Td><span title={v.detail}><StatusBadge view={v} /></span></Td>
                       <Td className="hidden text-muted sm:table-cell">{d.group?.name ?? "–"}</Td>
                       <Td className="hidden whitespace-nowrap text-muted md:table-cell"><span title={shortTime(d.last_seen_at)}>{relative(d.last_seen_at)}</span></Td>
-                      <Td className="hidden lg:table-cell"><Mono>agent {d.agent_version ?? "?"} · policy {d.policy_version ?? "none"}</Mono></Td>
-                      {isAdmin && <Td className="text-right">{d.status === "active" && <Button size="sm" variant="danger" onClick={(e) => { e.stopPropagation(); void revoke(d.id, name); }}>Revoke</Button>}</Td>}
+                      <Td className="hidden lg:table-cell"><Mono title={`policy ${d.policy_version ?? "none"}`}>{d.agent_version ?? "?"}</Mono></Td>
                     </Tr>
                   );
                 })}

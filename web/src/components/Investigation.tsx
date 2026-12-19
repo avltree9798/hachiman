@@ -20,7 +20,7 @@ export function ProcessChain({ evidence }: { evidence: unknown }) {
   if (chain.length < 2) return null;
   return (
     <Card>
-      <CardHeader title="Process chain" description="The process that triggered this alert, then what started it. Paths are redacted the same way as in the evidence." />
+      <CardHeader title="Process chain" />
       <ol className="px-4 py-3 text-sm">
         {chain.map((p, i) => (
           <li key={i} className="flex gap-2" style={{ paddingLeft: `${Math.min(i, 6) * 1}rem` }}>
@@ -54,7 +54,7 @@ export function RelatedAlerts({ alertId }: { alertId: string }) {
   return (
     <>
       <Card>
-        <CardHeader title="Timeline on this device" description="Alerts from the same device within a day either side." />
+        <CardHeader title="Timeline on this device" actions={<span className="text-xs text-muted">±1 day</span>} />
         {!data ? <p className="px-4 py-3 text-sm text-muted">Loading…</p> : (
           <ol className="divide-y divide-line">
             {data.timeline.map((a) => (

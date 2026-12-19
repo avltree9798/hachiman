@@ -8,8 +8,9 @@ import { Button } from "../components/Button";
 import { Card, CardBody, CardHeader } from "../components/Card";
 import { IconArrowLeft } from "../components/Icons";
 import { Page, PageHeader } from "../components/Layout";
-import { EmptyState, ErrorState, Skeleton } from "../components/States";
+import { ErrorState, Skeleton } from "../components/States";
 import { Mono } from "../components/Table";
+import { Menu, type MenuItem } from "../components/Menu";
 import { relative, shortTime } from "../lib/format";
 
 export function AlertDetail({ id, canWrite, isAdmin = false }: { id: string; canWrite: boolean; isAdmin?: boolean }) {
@@ -51,14 +52,17 @@ export function AlertDetail({ id, canWrite, isAdmin = false }: { id: string; can
     } catch (e) { setError(e instanceof ApiError ? e.message : "Couldn't send containment."); } finally { setBusy(false); }
   };
   const canContain = isAdmin && alert.platform === "macos" && !!alert.target_sha256;
+  const more: MenuItem[] = [
+    ...(canWrite && alert.status !== "false_positive" ? [{ label: "Mark as false positive", disabled: busy, onSelect: () => void transition("false_positive", "false positive") }] : []),
+    ...(isAdmin ? [{ label: "Add exception…", disabled: busy, onSelect: () => setExcepting(true) }] : []),
+  ];
   const actions = (canWrite || canContain || isAdmin) && (
     <>
       {canContain && <Button disabled={busy} variant="danger" onClick={() => void contain()}>Contain executable</Button>}
-      {isAdmin && <Button disabled={busy} variant="ghost" onClick={() => setExcepting((v) => !v)}>Add exception</Button>}
       {canWrite && alert.status === "open" && <Button disabled={busy} onClick={() => void transition("acknowledged")}>Acknowledge</Button>}
       {canWrite && alert.status !== "resolved" && <Button disabled={busy} variant="primary" onClick={() => void transition("resolved", "resolved by analyst")}>Resolve</Button>}
-      {canWrite && alert.status !== "false_positive" && <Button disabled={busy} variant="ghost" onClick={() => void transition("false_positive", "false positive")}>False positive</Button>}
       {canWrite && (alert.status === "resolved" || alert.status === "false_positive") && <Button disabled={busy} onClick={() => void transition("open", "reopened by analyst")}>Reopen</Button>}
+      {more.length > 0 && <Menu label="More alert actions" trigger="More" items={more} />}
     </>
   );
 
@@ -71,26 +75,32 @@ export function AlertDetail({ id, canWrite, isAdmin = false }: { id: string; can
         {notice && <p role="status" className="rounded-md border border-line bg-surface px-3 py-2 text-sm">{notice} <a className="underline" href={`#/device/${alert.device_id}`}>Open device</a></p>}
         {excepting && (
           <Card>
-            <CardHeader title="Add an exception" description="Use this for software you trust that this rule keeps flagging. It applies to new alerts, on every device." />
+            <CardHeader title="Add an exception" description="For trusted software this rule keeps flagging. Applies to new alerts on every device."
+              actions={<Button size="sm" variant="ghost" onClick={() => setExcepting(false)}>Cancel</Button>} />
             <CardBody>
               <AddException ruleId={alert.rule_id} evidence={alert.evidence} targetSha256={alert.target_sha256}
                 onDone={(m) => { setExcepting(false); setNotice(m); }} />
             </CardBody>
           </Card>
         )}
-        <div className="grid gap-3 lg:grid-cols-3">
-          <div className="space-y-3 lg:col-span-2">
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="min-w-0 space-y-4">
             <ProcessChain evidence={alert.evidence} />
             <RelatedAlerts alertId={alert.id} />
             <Card>
-              <CardHeader title="Evidence" description="This is a bounded, redacted excerpt; full evidence remains on the device." />
-              <CardBody>
-                <pre className="max-h-96 overflow-auto rounded-md bg-subtle p-3 font-mono text-xs leading-relaxed">{JSON.stringify(alert.evidence, null, 2)}</pre>
-              </CardBody>
+              <details className="group">
+                <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3">
+                  <span><span className="text-sm font-semibold">Raw evidence</span> <span className="text-xs text-muted">· redacted excerpt; full evidence remains on the device</span></span>
+                  <svg aria-hidden viewBox="0 0 20 20" className="h-4 w-4 text-muted transition-transform group-open:rotate-180" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m6 8 4 4 4-4" /></svg>
+                </summary>
+                <CardBody className="border-t border-line">
+                  <pre className="max-h-96 overflow-auto rounded-md bg-subtle p-3 font-mono text-xs leading-relaxed">{JSON.stringify(alert.evidence, null, 2)}</pre>
+                </CardBody>
+              </details>
             </Card>
             <Card>
-              <CardHeader title="Notes" description="Visible to everyone with access to this deployment" />
-              {alert.notes.length === 0 ? <EmptyState title="No notes yet" /> : (
+              <CardHeader title="Notes" />
+              {alert.notes.length === 0 ? <p className="px-4 py-3 text-sm text-muted">No notes yet. Notes are visible to everyone on this deployment.</p> : (
                 <ol className="divide-y divide-line">
                   {alert.notes.map((n) => (
                     <li key={n.id} className="px-4 py-3">

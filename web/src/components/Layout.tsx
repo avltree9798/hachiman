@@ -3,15 +3,15 @@ import type { Me } from "../api/types";
 import { BrandMark, IconAlerts, IconAudit, IconDevices, IconGroups, IconHunt, IconIncidents, IconLists, IconSettings, IconVuln, IconOverview, IconPolicies } from "./Icons";
 
 export const NAV = [
-  { id: "overview", label: "Overview", icon: <IconOverview /> },
+  { id: "overview", label: "Overview", icon: <IconOverview />, section: "Monitor" },
   { id: "alerts", label: "Alerts", icon: <IconAlerts /> },
   { id: "incidents", label: "Incidents", icon: <IconIncidents /> },
   { id: "hunts", label: "Hunt", icon: <IconHunt /> },
-  { id: "devices", label: "Devices", icon: <IconDevices /> },
+  { id: "devices", label: "Devices", icon: <IconDevices />, section: "Fleet" },
   { id: "vulnerabilities", label: "Vulnerabilities", icon: <IconVuln /> },
   { id: "groups", label: "Groups", icon: <IconGroups /> },
   { id: "policies", label: "Policies", icon: <IconPolicies /> },
-  { id: "lists", label: "Lists", icon: <IconLists />, adminOnly: true },
+  { id: "lists", label: "Lists", icon: <IconLists />, adminOnly: true, section: "Administration" },
   { id: "settings", label: "Settings", icon: <IconSettings />, adminOnly: true },
   { id: "audit", label: "Audit log", icon: <IconAudit />, adminOnly: true },
 ] as const;
@@ -31,10 +31,11 @@ export function Shell({ me, active, children }: { me: Me | null; active: string;
         </div>
         <nav aria-label="Main" className="overflow-x-auto px-2 pb-2 md:flex-1 md:pb-0">
           <ul className="flex gap-1 md:flex-col">
-            {items.map((n) => {
+            {items.map((n, i) => {
               const current = active === n.id || (n.id === "alerts" && active.startsWith("alert/")) || (n.id === "devices" && active.startsWith("device/"));
               return (
-                <li key={n.id}>
+                <li key={n.id} className="contents">
+                  {"section" in n && <p aria-hidden className={`hidden px-2.5 pb-1 pt-4 text-2xs font-medium uppercase tracking-wider text-muted/70 md:block${i === 0 ? " !pt-1" : ""}`}>{n.section}</p>}
                   <a href={`#/${n.id}`} aria-current={current ? "page" : undefined}
                     className={`flex items-center gap-2.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm transition-colors ${
                       current ? "bg-accent/10 font-medium text-accent" : "text-muted hover:bg-subtle hover:text-ink"}`}>

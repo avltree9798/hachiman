@@ -24,7 +24,7 @@ export function Overview() {
 
   return (
     <>
-      <PageHeader title="Overview" description="Fleet alerts and device health. Detection only; full evidence stays on each device."
+      <PageHeader title="Overview"
         actions={<>
           {loadedAt && <span className="text-xs text-muted">Updated {relative(new Date(loadedAt).toISOString())}</span>}
           <Button variant="secondary" size="sm" onClick={() => void load().catch(() => undefined)}><IconRefresh />Refresh</Button>
