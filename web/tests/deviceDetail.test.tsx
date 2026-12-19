@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DeviceDetail } from "../src/pages/DeviceDetail";
 
@@ -43,7 +43,8 @@ describe("DeviceDetail", () => {
     expect(await screen.findByText("Full Disk Access")).toBeInTheDocument();
     expect(screen.getByText("granted")).toBeInTheDocument();
     expect(screen.getByText("events_lost")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Revoke" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.getByRole("menuitem", { name: "Revoke device…" })).toBeInTheDocument();
   });
 
   it("renders untrusted posture keys as text and ignores unknown findings safely", async () => {

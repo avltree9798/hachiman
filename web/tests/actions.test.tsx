@@ -46,7 +46,8 @@ describe("Response actions panel", () => {
   it("validates kill-process input before sending", async () => {
     const calls = server({ [`GET /api/v1/devices/${DEV}/actions`]: () => ({ items: [], next_cursor: null }), [`POST /api/v1/devices/${DEV}/actions`]: () => [201, record()] });
     render(<ResponseActions deviceId={DEV} isAdmin={true} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Kill process…" }));
+    fireEvent.click(await screen.findByRole("button", { name: "More" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Kill process…" }));
     fireEvent.change(screen.getByLabelText("Process ID"), { target: { value: "1" } });
     fireEvent.change(screen.getByLabelText("Process start time (µs)"), { target: { value: "123" } });
     fireEvent.click(screen.getByRole("button", { name: "Send kill" }));

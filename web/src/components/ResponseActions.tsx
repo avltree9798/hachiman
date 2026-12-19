@@ -7,6 +7,7 @@ import { Button } from "./Button";
 import { ForensicsView } from "./ForensicsView";
 import { Card, CardBody, CardHeader } from "./Card";
 import { EmptyState } from "./States";
+import { Menu, type MenuItem } from "./Menu";
 
 export const ACTION_LABELS: Record<ActionName, string> = {
   collect_diagnostics: "Collect diagnostics", collect_processes: "Process list", collect_software: "Software inventory", collect_network: "Recent connections", contain_executable: "Contain executable", isolate: "Isolate from network", release: "Release from isolation",
@@ -253,42 +254,49 @@ export function ResponseActions({ deviceId, isAdmin }: { deviceId: string; isAdm
       </Card>
     );
   }
+  const more: MenuItem[] = [
+    { label: "List software", onSelect: () => void send("collect_software", {}, "List the apps installed on this Mac?") },
+    { label: "Recent connections", onSelect: () => void send("collect_network", {}, "Show this Mac's recent network connections?") },
+    { label: "Collect diagnostics", onSelect: () => void send("collect_diagnostics", {}, "Collect diagnostics from this Mac?") },
+    { label: "Kill process…", separatorBefore: true, onSelect: () => setForm("kill") },
+    { label: "Quarantine file…", onSelect: () => setForm("quarantine") },
+  ].map((i) => ({ ...i, disabled: busy }));
   return (
     <Card>
-      <CardHeader title="Response actions" description="Signed by the console and verified by the Mac before it acts. Each action runs at most once and expires after 10 minutes." />
+      <CardHeader title="Response actions" actions={<span className="text-xs text-muted" title="Signed by the console and verified by the Mac before it acts. Each action runs at most once and expires after 10 minutes.">Signed · expires in 10 min</span>} />
       {isAdmin && (
         <CardBody className="space-y-3 border-b border-line">
-          <div className="flex flex-wrap gap-2">
-            <Button disabled={busy} onClick={() => void send("collect_diagnostics", {}, "Collect diagnostics from this Mac?")}>Collect diagnostics</Button>
+          <div className="flex flex-wrap items-center gap-2">
             <Button disabled={busy} onClick={() => void send("collect_processes", {}, "List the processes running on this Mac?")}>List processes</Button>
-            <Button disabled={busy} onClick={() => void send("collect_software", {}, "List the apps installed on this Mac?")}>List software</Button>
-            <Button disabled={busy} onClick={() => void send("collect_network", {}, "Show this Mac's recent network connections?")}>Recent connections</Button>
             <Button disabled={busy} onClick={() => void send("collect_forensics", {}, "Collect a forensic snapshot (login items, recent downloads and where they came from)?")}>Forensic snapshot</Button>
             <Button disabled={busy} onClick={() => void send("scan_files", {}, "Scan this Mac's Downloads, shared and temporary folders, apps and login items for known malware? Only matches are reported.")}>Scan for malware</Button>
-            <Button disabled={busy} variant="danger" onClick={() => void send("isolate", {}, "Isolate this Mac? It will only be able to reach this console until released.")}>Isolate from network</Button>
-            <Button disabled={busy} onClick={() => void send("release", {}, "Release this Mac from network isolation?")}>Release from isolation</Button>
-            <Button disabled={busy} variant="ghost" aria-expanded={form === "kill"} onClick={() => setForm(form === "kill" ? null : "kill")}>Kill process…</Button>
-            <Button disabled={busy} variant="ghost" aria-expanded={form === "quarantine"} onClick={() => setForm(form === "quarantine" ? null : "quarantine")}>Quarantine file…</Button>
+            <Menu label="More actions" trigger="More" align="left" items={more} />
+          </div>
+          <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+            <span className="mr-auto text-xs text-muted">Network containment: only this console stays reachable.</span>
+            <Button size="sm" disabled={busy} onClick={() => void send("release", {}, "Release this Mac from network isolation?")}>Release from isolation</Button>
+            <Button size="sm" disabled={busy} variant="danger" onClick={() => void send("isolate", {}, "Isolate this Mac? It will only be able to reach this console until released.")}>Isolate from network</Button>
           </div>
           {form === "kill" && (
             <form onSubmit={(e) => void submitKill(e)} className="grid gap-2 sm:grid-cols-[1fr_2fr_auto] sm:items-end">
               <label className="text-xs text-muted">Process ID<input className={input} inputMode="numeric" value={pid} onChange={(e) => setPid(e.target.value.trim())} /></label>
               <label className="text-xs text-muted">Process start time (µs)<input className={input} inputMode="numeric" value={start} onChange={(e) => setStart(e.target.value.trim())} /></label>
-              <Button type="submit" variant="danger" disabled={busy}>Send kill</Button>
+              <span className="flex gap-2"><Button type="submit" variant="danger" disabled={busy}>Send kill</Button><Button type="button" variant="ghost" onClick={() => setForm(null)}>Cancel</Button></span>
             </form>
           )}
           {form === "quarantine" && (
             <form onSubmit={(e) => void submitQuarantine(e)} className="grid gap-2 sm:grid-cols-[2fr_2fr_auto] sm:items-end">
               <label className="text-xs text-muted">File path<input className={input} value={path} onChange={(e) => setPath(e.target.value)} /></label>
               <label className="text-xs text-muted">SHA-256<input className={`${input} font-mono`} value={sha} onChange={(e) => setSha(e.target.value.trim().toLowerCase())} /></label>
-              <Button type="submit" variant="danger" disabled={busy}>Send quarantine</Button>
+              <span className="flex gap-2"><Button type="submit" variant="danger" disabled={busy}>Send quarantine</Button><Button type="button" variant="ghost" onClick={() => setForm(null)}>Cancel</Button></span>
             </form>
           )}
           {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         </CardBody>
       )}
       {!isAdmin && error && <p role="alert" className="px-4 pt-3 text-sm text-danger">{error}</p>}
-      {items === null ? <p className="px-4 py-3 text-sm text-muted">Loading…</p> : items.length === 0 ? <EmptyState title="No actions yet" /> : (
+      <h3 className="px-4 pt-3 text-xs font-medium uppercase tracking-wide text-muted">Activity</h3>
+      {items === null ? <p className="px-4 py-3 text-sm text-muted">Loading…</p> : items.length === 0 ? <p className="px-4 py-3 text-sm text-muted">No actions yet.</p> : (
         <ul className="divide-y divide-line">{items.map((a) => <ActionRow key={a.id} a={a} isAdmin={isAdmin} onCancel={(x) => void cancel(x)}
           onKill={(pid, start) => void send("kill_process", { pid, start_time: start }, `Kill process ${pid}? The Mac only kills it if its start time still matches.`)}
           onKillTree={(pid, start) => void send("kill_process_tree", { pid, start_time: start }, `Kill process ${pid} and everything it started? Protected processes are skipped.`)}
