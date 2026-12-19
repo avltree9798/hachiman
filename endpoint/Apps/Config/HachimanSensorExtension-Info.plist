@@ -20,6 +20,8 @@
 	<string>1</string>
 	<key>HachimanTeamID</key>
 	<string>$(DEVELOPMENT_TEAM)</string>
+	<key>NSEndpointSecurityMachServiceName</key>
+	<string>$(TeamIdentifierPrefix)uk.co.avltree9798.hachiman.sensor.xpc</string>
 	<key>NSSystemExtensionUsageDescription</key>
 	<string>Hachiman Sensor observes process, file, persistence and security events to detect suspicious activity on this Mac. It does not block activity.</string>
 </dict>
